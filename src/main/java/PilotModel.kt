@@ -44,7 +44,7 @@ private const val QUERY_ERROR_TEXT_KEYS = "E_LOGIN_EXPIRED,E_ACCOUNT_BANNED,E_PL
 
 class PilotModel(app: Application) : AndroidViewModel(app) {
     private val prefs = app.getSharedPreferences("amaster_native_pilot", android.content.Context.MODE_PRIVATE)
-    private val api by lazy { Api(transport(Build.VERSION.SDK_INT < 29)) }
+    private val api by lazy { Api(transport(Build.VERSION.SDK_INT < 29), prefs = prefs) }
 
     var route by mutableStateOf<Route>(Route.Dashboard)
         private set
@@ -255,6 +255,10 @@ class PilotModel(app: Application) : AndroidViewModel(app) {
 
     fun clearExpiringFilter() {
         mineExpiringOnly = false
+    }
+
+    fun setExpiringFilter(value: Boolean) {
+        mineExpiringOnly = value
     }
 
     fun openEnroll(slug: String) {
@@ -614,6 +618,21 @@ class PilotModel(app: Application) : AndroidViewModel(app) {
     fun syncPay(order: String, done: (Result<PaySync>) -> Unit) = call({ api.syncPay(order) }) { r ->
         if (r.isSuccess && r.getOrNull()?.status == "paid") refreshAll(true)
         done(r)
+    }
+
+    suspend fun syncPayWait(order: String): Result<PaySync> {
+        return try {
+            val r = withContext(Dispatchers.IO) { api.syncPay(order) }
+            if (r.status == "paid") refreshAll(true)
+            Result.success(r)
+        } catch (e: ApiException) {
+            if (e.status == 401) sessionExpired()
+            Result.failure(e)
+        } catch (e: LinkageError) {
+            Result.failure(IOException(explain(e)))
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
     }
 
     // ------------------------------------------------------------------ ledger / images

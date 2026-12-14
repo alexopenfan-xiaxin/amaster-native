@@ -1,6 +1,7 @@
 package org.dpdns.openfan.amaster.nativepilot
 
 import android.content.ContentResolver
+import android.content.SharedPreferences
 import android.net.Uri
 import okhttp3.*
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -19,15 +20,32 @@ data class Project(val name: String, val desc: String, val cost: String)
 data class Home(val user: String, val credits: Long, val projects: List<Project>? = null, val bind: Boolean = false)
 data class Screen(val home: Home? = null, val trace: String = "", val error: String = "", val busy: Boolean = false)
 
-private class Session : CookieJar {
+private class Session(private val prefs: SharedPreferences? = null) : CookieJar {
     private var cookie: Cookie? = null
+    init {
+        val saved = prefs?.getString("session_cookie", null)
+        if (!saved.isNullOrBlank()) {
+            cookie = runCatching { Cookie.parse("https://amaster.openfan.dpdns.org/".toHttpUrl(), saved) }.getOrNull()
+        }
+    }
+    private fun persist() {
+        prefs?.edit()?.apply {
+            if (cookie == null) remove("session_cookie") else putString("session_cookie", cookie!!.toString())
+        }?.apply()
+    }
     override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
-        cookies.lastOrNull { it.name == "amaster_session" && it.secure && it.httpOnly && it.matches(url) }?.let { cookie = it }
+        cookies.lastOrNull { it.name == "amaster_session" && it.secure && it.httpOnly && it.matches(url) }?.let {
+            cookie = it
+            persist()
+        }
     }
     override fun loadForRequest(url: HttpUrl) = listOfNotNull(cookie?.takeIf {
         it.matches(url) && it.expiresAt > System.currentTimeMillis()
     })
-    fun clear() { cookie = null }
+    fun clear() {
+        cookie = null
+        persist()
+    }
 }
 
 fun transport(legacy: Boolean): OkHttpClient.Builder {
@@ -51,8 +69,9 @@ fun transport(legacy: Boolean): OkHttpClient.Builder {
 }
 
 class Api(builder: OkHttpClient.Builder, private val base: HttpUrl = "https://amaster.openfan.dpdns.org/api/".toHttpUrl(),
+          private val prefs: SharedPreferences? = null,
           compatibleBuilder: () -> OkHttpClient.Builder = ::compatibility) {
-    private val session = Session()
+    private val session = Session(prefs)
     private val first = builder.cookieJar(session).build()
     private val routes = Routes(first) { compatibleBuilder().cookieJar(session).build() }
     private val jsonType = "application/json".toMediaType()

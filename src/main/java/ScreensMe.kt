@@ -19,6 +19,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -27,6 +28,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private data class PayResult(val kind: String, val credits: Long = 0)
 
@@ -50,21 +53,39 @@ fun MeScreen(model: PilotModel) {
         }
     }
 
-    fun syncOrder(order: String, quiet: Boolean = false) {
-        if (rechecking) return
-        rechecking = true
-        if (!quiet) payResult = PayResult("checking")
-        model.syncPay(order) { result ->
-            rechecking = false
-            val r = result.getOrNull()
-            if (r != null) {
-                payResult = when {
-                    r.status == "paid" -> PayResult("success", r.credits)
-                    r.expired || r.status == "closed" -> PayResult("expired")
-                    else -> PayResult("unpaid")
+    val scope = rememberCoroutineScope()
+
+    suspend fun checkOrder(order: String, attempts: Int) {
+        var lastError = false
+        for (i in 0 until attempts) {
+            val result = model.syncPayWait(order)
+            val d = result.getOrNull()
+            if (d != null) {
+                if (d.status == "paid") {
+                    payResult = PayResult("success", d.credits)
+                    return
+                }
+                if (d.expired || d.status == "closed") {
+                    payResult = PayResult("expired")
+                    return
                 }
             } else {
-                payResult = PayResult("queryFailed")
+                lastError = true
+            }
+            if (i < attempts - 1) delay(2000)
+        }
+        payResult = PayResult(if (lastError) "queryFailed" else "unpaid")
+    }
+
+    fun startSync(order: String, attempts: Int) {
+        if (rechecking) return
+        rechecking = true
+        payResult = PayResult("checking")
+        scope.launch {
+            try {
+                checkOrder(order, attempts)
+            } finally {
+                rechecking = false
             }
         }
     }
@@ -159,9 +180,9 @@ fun MeScreen(model: PilotModel) {
                 }
                 lastOrder = order
                 topupOpen = false
-                syncOrder(order, quiet = false)
+                startSync(order, 5)
             },
-            onQueryOrder = { order -> syncOrder(order, quiet = false) },
+            onQueryOrder = { order -> startSync(order, 1) },
         )
     }
 
@@ -186,7 +207,7 @@ fun MeScreen(model: PilotModel) {
                     {
                         PillButton("稍后再说", { payResult = null }, Modifier.weight(1f), height = 46.dp)
                         PillButton("点击查询", {
-                            lastOrder?.let { syncOrder(it, quiet = false) }
+                            lastOrder?.let { startSync(it, 1) }
                         }, Modifier.weight(1f), primary = true, height = 46.dp, enabled = lastOrder != null && !rechecking, loading = rechecking)
                     }
                 }

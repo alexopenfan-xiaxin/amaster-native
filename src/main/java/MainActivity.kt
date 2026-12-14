@@ -95,6 +95,21 @@ private fun AppRoot(model: PilotModel) {
                     Route.Login, Route.Register -> LoginScreen(model)
                 }
                 ToastHost(model.toast)
+                if (model.loadError.isNotBlank()) {
+                    Box(Modifier.fillMaxSize().statusBarsPadding(), contentAlignment = Alignment.TopCenter) {
+                        Surface(
+                            onClick = { model.refreshAll(true) },
+                            modifier = Modifier.padding(top = 56.dp),
+                            shape = CircleShape,
+                            color = c.glass,
+                            contentColor = c.danger,
+                            border = BorderStroke(0.75.dp, c.rim),
+                            shadowElevation = if (c.dark) 0.dp else 4.dp,
+                        ) {
+                            Text("刷新失败，点击重试", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), fontSize = 13.sp)
+                        }
+                    }
+                }
             }
         }
     }

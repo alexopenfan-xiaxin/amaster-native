@@ -298,7 +298,7 @@ private fun EnrollForm(project: ProjectInfo, model: PilotModel) {
         }
         error = null
         busy = true
-        model.enroll(project.id, remark.trim(), values) { err ->
+        model.enroll(project.id, remark.trim(), values.toMap()) { err ->
             busy = false
             when {
                 err == null -> model.finishEnroll()

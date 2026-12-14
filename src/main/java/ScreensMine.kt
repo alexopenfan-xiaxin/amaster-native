@@ -1,14 +1,18 @@
 package org.dpdns.openfan.amaster.nativepilot
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -16,6 +20,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -29,12 +35,17 @@ private data class MineGroup(val project: ProjectInfo, val items: List<Account>,
 fun MineScreen(model: PilotModel) {
     val c = LocalNativeColors.current
     val expiringOnly = model.mineExpiringOnly
-    val groups = remember(model.accounts, model.projects, expiringOnly) {
+    var search by rememberSaveable { mutableStateOf("") }
+    val groups = remember(model.accounts, model.projects, expiringOnly, search) {
         val byProject = model.accounts.groupBy { it.projectId }
+        val term = search.trim().lowercase()
         model.projects.mapNotNull { p ->
             val all = byProject[p.id] ?: return@mapNotNull null
-            val items = if (expiringOnly) all.filter { expiresWithinWeek(it) } else all
-            if (items.isEmpty()) null else MineGroup(p, items, all.count { expiresWithinWeek(it) })
+            val items = all.filter {
+                (!expiringOnly || expiresWithinWeek(it)) &&
+                    (term.isEmpty() || it.remark.lowercase().contains(term))
+            }
+            if (items.isEmpty()) null else MineGroup(p, items, items.count { expiresWithinWeek(it) })
         }
     }
     val openGroups = remember { mutableStateMapOf<String, Boolean>() }
@@ -47,11 +58,65 @@ fun MineScreen(model: PilotModel) {
         ) {
             TopBar()
             PageTitle("我的项目")
+            Row(
+                Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Surface(
+                    modifier = Modifier.weight(1f).height(44.dp),
+                    shape = CircleShape,
+                    color = c.glass,
+                    contentColor = c.ink,
+                    border = BorderStroke(0.75.dp, c.rim),
+                ) {
+                    Row(Modifier.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Outlined.Search, null, Modifier.size(18.dp), tint = c.ink2)
+                        Spacer(Modifier.width(8.dp))
+                        BasicTextField(
+                            value = search,
+                            onValueChange = { search = it },
+                            singleLine = true,
+                            textStyle = TextStyle(color = c.ink, fontSize = 17.sp),
+                            cursorBrush = SolidColor(c.amber),
+                            modifier = Modifier.weight(1f),
+                            decorationBox = { inner ->
+                                Box(contentAlignment = Alignment.CenterStart) {
+                                    if (search.isEmpty()) Text("搜索账号备注名", color = c.ink3, fontSize = 17.sp)
+                                    inner()
+                                }
+                            },
+                        )
+                    }
+                }
+                Spacer(Modifier.width(10.dp))
+                Surface(
+                    onClick = { model.setExpiringFilter(!expiringOnly) },
+                    modifier = Modifier.height(40.dp),
+                    shape = CircleShape,
+                    color = if (expiringOnly) c.glow else c.glass,
+                    contentColor = c.ink,
+                    border = BorderStroke(0.75.dp, c.rim),
+                ) {
+                    Box(Modifier.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
+                        Text("7 天内到期", color = c.ink, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    }
+                }
+            }
+            Text(
+                "${groups.sumOf { it.items.size }} 个账号",
+                color = c.ink2, fontSize = 15.sp,
+                modifier = Modifier.padding(start = 20.dp, bottom = 12.dp),
+            )
             if (groups.isEmpty()) {
                 EmptyState(
-                    if (expiringOnly) "没有符合条件的账号" else "还没有账号",
-                    actionText = if (expiringOnly) "清空筛选" else "前往项目中心",
-                    onAction = { if (expiringOnly) model.clearExpiringFilter() else model.switchTab(Route.Projects) },
+                    if (expiringOnly || search.isNotBlank()) "没有符合条件的账号" else "还没有账号",
+                    actionText = if (expiringOnly || search.isNotBlank()) "清空筛选" else "前往项目中心",
+                    onAction = {
+                        if (expiringOnly || search.isNotBlank()) {
+                            search = ""
+                            model.clearExpiringFilter()
+                        } else model.switchTab(Route.Projects)
+                    },
                 )
             }
             Column(
