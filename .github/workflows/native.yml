@@ -2,8 +2,8 @@ name: Native Pilot
 on:
   workflow_dispatch:
   push:
-    branches: [main]
-    paths: ['src/**', 'build.gradle', 'settings.gradle', 'gradle.properties']
+    branches: [main, native-pilot]
+    paths: ['src/**', 'build.gradle', 'settings.gradle', 'gradle.properties', 'rules.pro', '.github/workflows/native.yml']
 permissions:
   contents: read
 jobs:
