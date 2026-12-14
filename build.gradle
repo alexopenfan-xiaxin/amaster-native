@@ -10,8 +10,8 @@ android {
         applicationId 'org.dpdns.openfan.amaster.nativepilot'
         minSdk 26
         targetSdk 35
-        versionCode = (System.getenv('GITHUB_RUN_NUMBER') ?: '1').toInteger()
-        versionName '0.1.0-pilot'
+        versionCode = 200 + (System.getenv('GITHUB_RUN_NUMBER') ?: '1').toInteger()
+        versionName '0.1.2-pilot'
     }
     buildFeatures { compose true }
     compileOptions {

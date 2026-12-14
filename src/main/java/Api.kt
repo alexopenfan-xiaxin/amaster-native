@@ -30,6 +30,11 @@ fun transport(legacy: Boolean): OkHttpClient.Builder {
     val spec = ConnectionSpec.Builder(ConnectionSpec.MODERN_TLS).tlsVersions(TlsVersion.TLS_1_3).build()
     val builder = OkHttpClient.Builder().connectionSpecs(listOf(spec))
         .followRedirects(false).callTimeout(15, TimeUnit.SECONDS)
+        .addNetworkInterceptor { chain ->
+            if (chain.connection()?.handshake()?.tlsVersion != TlsVersion.TLS_1_3)
+                throw SSLProtocolException("TLS_VERSION")
+            chain.proceed(chain.request())
+        }
     if (legacy) {
         val trust = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm()).apply {
             init(null as java.security.KeyStore?)
@@ -41,9 +46,11 @@ fun transport(legacy: Boolean): OkHttpClient.Builder {
     return builder
 }
 
-class Api(builder: OkHttpClient.Builder, private val base: HttpUrl = "https://amaster.openfan.dpdns.org/api/".toHttpUrl()) {
+class Api(builder: OkHttpClient.Builder, private val base: HttpUrl = "https://amaster.openfan.dpdns.org/api/".toHttpUrl(),
+          compatibleBuilder: () -> OkHttpClient.Builder = ::compatibility) {
     private val session = Session()
-    private val http = builder.cookieJar(session).build()
+    private val first = builder.cookieJar(session).build()
+    private val routes = Routes(first) { compatibleBuilder().cookieJar(session).build() }
     fun logout() { session.clear() }
 
     // Calls are serialized by the ViewModel. Only the latest request is timed.
@@ -56,11 +63,11 @@ class Api(builder: OkHttpClient.Builder, private val base: HttpUrl = "https://am
             if (data != null) req.post(data.toString().toRequestBody("application/json".toMediaType()))
             started = System.nanoTime()
             trace = ""
-            return http.newCall(req.build()).execute().use { response ->
+            return routes.execute(req.build(), previous == null && login == null && path == "me").use { response ->
                 val text = response.body!!.string()
                 val tls = response.handshake?.tlsVersion
                 if (tls != TlsVersion.TLS_1_3) throw SSLException("TLS")
-                trace = "${tls.javaName.replace("v", " ")} · ${(System.nanoTime()-started)/1000000} ms · $path"
+                trace = "TLS 1.3 已连接 · ${(System.nanoTime()-started)/1000000} ms\n${routes.info} · ${response.protocol} · $path"
                 if (!response.isSuccessful) {
                     val code = runCatching { JSONObject(text).optString("code") }.getOrNull()
                     when {
@@ -101,14 +108,10 @@ class Api(builder: OkHttpClient.Builder, private val base: HttpUrl = "https://am
             Screen(home, trace)
         } catch (e: Exception) {
             val issue = when (e) {
-                is UnknownHostException -> "域名解析失败，请检查网络"
-                is InterruptedIOException -> "请求超时，请检查网络后重试"
-                is SSLPeerUnverifiedException -> "服务器身份验证失败"
-                is SSLException -> "TLS 1.3 连接失败，请检查网络和系统时间"
                 is JSONException -> "服务器返回的数据格式异常"
-                else -> if (e.javaClass == IOException::class.java && trace.isNotEmpty()) e.message.orEmpty() else "连接中断，请重试"
+                else -> if (e.javaClass == IOException::class.java && trace.isNotEmpty()) e.message.orEmpty() else explain(e)
             }
-            Screen(home, trace.ifEmpty { "连接失败 · ${(System.nanoTime()-started)/1000000} ms" }, issue)
+            Screen(home, trace.ifEmpty { "连接失败 · ${(System.nanoTime()-started)/1000000} ms · API ${android.os.Build.VERSION.SDK_INT}\n${routes.info}" }, issue)
         }
     }
 }
