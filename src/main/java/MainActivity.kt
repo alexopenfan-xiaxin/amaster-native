@@ -1,135 +1,177 @@
 package org.dpdns.openfan.amaster.nativepilot
 
-import android.os.Build
+import android.app.Activity
 import android.os.Bundle
-import androidx.activity.*
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.*
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.*
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Dashboard
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.*
-import androidx.compose.ui.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.*
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.*
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
-import kotlinx.coroutines.*
-import org.json.JSONObject
+import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
+import androidx.lifecycle.viewmodel.compose.viewModel
 
-private val palette = darkColorScheme(background = Color(0xFF0C1930), surface = Color(0xFF142647),
-    primary = Color(0xFF53E6BF), onPrimary = Color(0xFF07271F), secondary = Color(0xFFF2C97A),
-    onSurface = Color.White, onSurfaceVariant = Color(0xFFBBCBE1), outline = Color(0xFF8096B5))
-
-class PilotModel : ViewModel() {
-    private val api by lazy { Api(transport(Build.VERSION.SDK_INT < 29)) }
-    var state by mutableStateOf(Screen())
-        private set
-    init { refresh() }
-
-    fun refresh(login: JSONObject? = null) {
-        if (state.busy) return
-        val old = state.home
-        state = Screen(old, busy = true)
-        viewModelScope.launch {
-            state = withContext(Dispatchers.IO) {
-                try { api.load(old, login) }
-                catch (e: Exception) { Screen(old, error = "网络组件初始化异常，请重试") }
-                catch (e: LinkageError) { Screen(old, error = "当前设备缺少兼容的 TLS 组件") }
-            }
-        }
-    }
-    fun logout() {
-        if (state.busy) return
-        api.logout()
-        state = Screen()
-        refresh()
-    }
-}
-
-class MainActivity : ComponentActivity() {
+class MainActivity : androidx.activity.ComponentActivity() {
     private val model by viewModels<PilotModel>()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge(statusBarStyle = SystemBarStyle.dark(0), navigationBarStyle = SystemBarStyle.dark(0))
-        setContent { MaterialTheme(colorScheme = palette) { Surface(color = palette.background) { Pilot(model) } } }
-    }
-}
-
-@Composable private fun Panel(content: @Composable ColumnScope.() -> Unit) {
-    Surface(shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
-    }
-}
-
-@Composable private fun Pilot(model: PilotModel) {
-    val s = model.state
-    val home = s.home
-    Box(Modifier.fillMaxSize().background(palette.background).safeDrawingPadding().imePadding(), contentAlignment = Alignment.TopCenter) {
-        LazyColumn(Modifier.widthIn(max = 560.dp).fillMaxWidth(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            item {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Image(painterResource(R.drawable.mark), null, Modifier.size(44.dp))
-                    Text("A-Master", Modifier.padding(start = 12.dp).weight(1f), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                    if (home != null) TextButton(onClick = model::logout, enabled = !s.busy) { Text("退出") }
-                    else Text("原生验证版", color = palette.secondary, style = MaterialTheme.typography.labelMedium)
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
+        )
+        setContent {
+            val dark = resolveDark(model.themeMode)
+            NativeTheme(dark) {
+                val view = LocalView.current
+                SideEffect {
+                    val window = (view.context as? Activity)?.window ?: return@SideEffect
+                    WindowCompat.getInsetsController(window, view).apply {
+                        isAppearanceLightStatusBars = !dark
+                        isAppearanceLightNavigationBars = !dark
+                    }
                 }
+                AppRoot(model)
             }
-            item {
-                Panel {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("最近一次请求", color = palette.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
-                            Text(if (s.busy) "正在连接…" else s.trace.ifBlank { "尚未连接" }, color = if (s.trace.startsWith("TLS")) palette.primary else palette.onSurface)
+        }
+    }
+}
+
+@Composable
+private fun AppRoot(model: PilotModel) {
+    val c = LocalNativeColors.current
+    Box(Modifier.fillMaxSize().background(c.canvas)) {
+        val user = model.user
+        when {
+            !model.booted -> {
+                Atmosphere(AtmosphereKind.QUIET)
+                LoadingBox()
+            }
+            model.bootError.isNotBlank() && user == null -> BootError(model.bootError, { model.boot() })
+            user == null -> {
+                BackHandler(enabled = model.route == Route.Register) { model.goLogin() }
+                if (model.route == Route.Register) RegisterScreen(model) else LoginScreen(model)
+            }
+            user.qq.isNullOrBlank() -> QqBindScreen(model)
+            !model.dataLoaded && model.loadError.isNotBlank() -> BootError(model.loadError, { model.refreshAll(false) })
+            !model.dataLoaded -> {
+                Atmosphere(AtmosphereKind.QUIET)
+                LoadingBox()
+            }
+            else -> {
+                BackHandler(enabled = model.canGoBack) { model.back() }
+                when (val route = model.route) {
+                    Route.Dashboard, Route.Projects, Route.Mine, Route.Me -> {
+                        when (route) {
+                            Route.Dashboard -> DashboardScreen(model)
+                            Route.Projects -> ProjectsScreen(model)
+                            Route.Mine -> MineScreen(model)
+                            Route.Me -> MeScreen(model)
+                            else -> {}
                         }
-                        TextButton(onClick = { model.refresh() }, enabled = !s.busy) { Text(if (home == null) "重测" else "刷新") }
+                        NativeTabBar(model.route, { model.switchTab(it) })
                     }
-                    if (s.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                    if (s.error.isNotEmpty()) Text(s.error, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = palette.error)
+                    Route.Ledger -> LedgerScreen(model)
+                    is Route.Enroll -> EnrollScreen(model, route.slug)
+                    Route.Login, Route.Register -> LoginScreen(model)
                 }
+                ToastHost(model.toast)
             }
-            if (home == null) item(key = "login") { Login(s.busy) { model.refresh(it) } }
-            else {
-                item {
-                    Panel {
-                        Text(home.user, style = MaterialTheme.typography.titleLarge)
-                        Text("${home.credits} 积分", color = palette.secondary, style = MaterialTheme.typography.headlineMedium)
-                        if (home.bind) Text("请先在网页版绑定 QQ，完成后点上方刷新。")
+        }
+    }
+}
+
+@Composable
+private fun BootError(message: String, onRetry: () -> Unit) {
+    val c = LocalNativeColors.current
+    Box(Modifier.fillMaxSize()) {
+        Atmosphere(AtmosphereKind.QUIET)
+        Column(
+            Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 20.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            BrandPill()
+            Spacer(Modifier.height(20.dp))
+            Text("连接失败", color = c.ink, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(8.dp))
+            Text(message, color = c.ink2, fontSize = 15.sp)
+            Spacer(Modifier.height(20.dp))
+            PillButton("重试", onRetry, primary = true, height = 44.dp)
+        }
+    }
+}
+
+private data class TabSpec(val route: Route, val label: String, val icon: ImageVector)
+
+@Composable
+private fun NativeTabBar(current: Route, onSelect: (Route) -> Unit) {
+    val c = LocalNativeColors.current
+    val tabs = remember {
+        listOf(
+            TabSpec(Route.Dashboard, "仪表盘", Icons.Outlined.Dashboard),
+            TabSpec(Route.Projects, "项目中心", Icons.Outlined.GridView),
+            TabSpec(Route.Mine, "我的项目", Icons.Outlined.Folder),
+            TabSpec(Route.Me, "个人", Icons.Outlined.Person),
+        )
+    }
+    val active = indexOfRoute(current)
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+        Surface(
+            modifier = Modifier.navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 20.dp)
+                .fillMaxWidth().widthIn(max = 520.dp).height(62.dp),
+            shape = CircleShape,
+            color = c.glass,
+            contentColor = c.ink,
+            border = BorderStroke(0.75.dp, c.rim),
+            shadowElevation = if (c.dark) 0.dp else 8.dp,
+        ) {
+            Row(Modifier.fillMaxSize().padding(4.dp)) {
+                tabs.forEachIndexed { index, tab ->
+                    val on = index == active
+                    Surface(
+                        onClick = { onSelect(tab.route) },
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                        shape = CircleShape,
+                        color = if (on) c.well else Color.Transparent,
+                        contentColor = if (on) c.amber else c.ink,
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                            Icon(tab.icon, null, Modifier.size(24.dp), tint = if (on) c.amber else c.ink)
+                            Spacer(Modifier.height(2.dp))
+                            Text(tab.label, color = if (on) c.amber else c.ink, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                        }
                     }
-                }
-                home.projects?.let { rows ->
-                    item { Text("项目中心  ·  ${rows.size}", style = MaterialTheme.typography.titleMedium) }
-                    if (rows.isEmpty()) item { Text("暂无上架项目", color = palette.onSurfaceVariant) }
-                    items(rows) { p -> Panel {
-                        Text(p.name, style = MaterialTheme.typography.titleMedium)
-                        if (p.desc.isNotBlank()) Text(p.desc, color = palette.onSurfaceVariant)
-                        Text(p.cost, color = palette.primary)
-                    } }
                 }
             }
         }
     }
 }
 
-@Composable private fun Login(busy: Boolean, submit: (JSONObject) -> Unit) {
-    var name by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-    Panel {
-        Text("登录 A-Master", style = MaterialTheme.typography.titleLarge)
-        OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), enabled = !busy, singleLine = true, label = { Text("用户名") })
-        OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), enabled = !busy, singleLine = true,
-            label = { Text("密码") }, visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
-        Button(onClick = {
-            submit(JSONObject().put("username", name.trim()).put("password", password))
-            password = ""
-        }, enabled = !busy && name.isNotBlank() && password.isNotEmpty(), modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text("登录") }
-        Text("使用网站账号。登录状态仅保留在本次运行中。", style = MaterialTheme.typography.bodySmall, color = palette.onSurfaceVariant)
-    }
+private fun indexOfRoute(route: Route): Int = when (route) {
+    Route.Dashboard -> 0
+    Route.Projects -> 1
+    Route.Mine -> 2
+    Route.Me -> 3
+    else -> 0
 }

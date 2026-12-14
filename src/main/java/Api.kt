@@ -1,9 +1,13 @@
 package org.dpdns.openfan.amaster.nativepilot
 
+import android.content.ContentResolver
+import android.net.Uri
 import okhttp3.*
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
+import okio.BufferedSink
+import okio.source
 import org.conscrypt.Conscrypt
 import org.json.*
 import java.io.*
@@ -51,7 +55,197 @@ class Api(builder: OkHttpClient.Builder, private val base: HttpUrl = "https://am
     private val session = Session()
     private val first = builder.cookieJar(session).build()
     private val routes = Routes(first) { compatibleBuilder().cookieJar(session).build() }
+    private val jsonType = "application/json".toMediaType()
     fun logout() { session.clear() }
+
+    // ------------------------------------------------------------------ transport helpers
+
+    private fun send(
+        path: String,
+        method: String = "GET",
+        data: JSONObject? = null,
+        body: RequestBody? = null,
+        probe: Boolean = false,
+    ): String {
+        val builder = Request.Builder().url(base.resolve(path)!!).header("Accept", "application/json")
+        when {
+            body != null -> builder.method(method, body)
+            method == "GET" -> {}
+            method == "DELETE" -> if (data != null) builder.delete(data.toString().toRequestBody(jsonType)) else builder.delete()
+            data != null -> builder.method(method, data.toString().toRequestBody(jsonType))
+            method == "POST" -> builder.post("{}".toRequestBody(jsonType))
+            method == "PATCH" -> builder.patch("{}".toRequestBody(jsonType))
+            else -> builder.method(method, "{}".toRequestBody(jsonType))
+        }
+        return routes.execute(builder.build(), probe).use { response ->
+            val text = response.body?.string().orEmpty()
+            if (response.handshake?.tlsVersion != TlsVersion.TLS_1_3) throw SSLException("TLS")
+            if (!response.isSuccessful) {
+                val parsed = runCatching { JSONObject(text) }.getOrNull()
+                val code = parsed?.optString("code")?.takeIf { it.isNotBlank() } ?: "http_${response.code}"
+                val message = parsed?.optString("message")?.takeIf { it.isNotBlank() } ?: when {
+                    response.code == 401 -> "登录已过期，请重新登录"
+                    response.code == 403 && code == "qq_required" -> "请先绑定 QQ"
+                    response.code == 429 -> "请求过于频繁，请稍后再试"
+                    response.code == 404 -> "内容不存在或已下架"
+                    response.code >= 500 -> "服务暂时不可用，请稍后再试"
+                    else -> "服务响应异常 · HTTP ${response.code}"
+                }
+                val retry = parsed?.optInt("retry_after_seconds", 0)?.takeIf { it > 0 }
+                throw ApiException(response.code, code, message, retry, parsed)
+            }
+            text
+        }
+    }
+
+    private fun get(path: String, probe: Boolean = false) = send(path, probe = probe)
+    private fun post(path: String, data: JSONObject = JSONObject()) = send(path, "POST", data)
+    private fun patch(path: String, data: JSONObject) = send(path, "PATCH", data)
+
+    // ------------------------------------------------------------------ auth
+
+    fun me(probe: Boolean = false): User = parseUser(JSONObject(get("me", probe)))
+
+    fun login(username: String, password: String): User {
+        val body = JSONObject().put("username", username).put("password", password)
+        return parseUser(JSONObject(post("auth/login", body)))
+    }
+
+    fun register(username: String, password: String, qq: String, invite: String): User {
+        val body = JSONObject()
+            .put("username", username).put("password", password)
+            .put("qq", qq).put("invite_code", invite)
+        val o = JSONObject(post("auth/register", body))
+        return parseUser(o.optJSONObject("user") ?: o)
+    }
+
+    fun logoutRemote() {
+        runCatching { post("auth/logout") }
+        session.clear()
+    }
+
+    fun bindQq(qq: String): User {
+        val o = JSONObject(post("me/qq", JSONObject().put("qq", qq)))
+        return parseUser(o.optJSONObject("user") ?: o)
+    }
+
+    // ------------------------------------------------------------------ data
+
+    fun summary(): Summary = parseSummary(JSONObject(get("me/summary")))
+
+    fun projects(): List<ProjectInfo> = parseProjectList(get("projects"))
+
+    fun overview(): Overview = parseOverview(get("bootstrap?view=overview"))
+
+    fun tutorial(projectId: String): Tutorial =
+        parseTutorial(get("projects/${Uri.encode(projectId)}/tutorial"))
+
+    fun ledger(limit: Int = 20, beforeId: Long? = null): LedgerPage {
+        val query = if (beforeId != null) "me/ledger?limit=$limit&before_id=$beforeId" else "me/ledger?limit=$limit"
+        return parseLedgerPage(get(query))
+    }
+
+    // ------------------------------------------------------------------ account actions
+
+    fun query(accountId: Long): QueryStart = parseQueryStart(post("accounts/$accountId/query"))
+
+    fun task(taskId: Long): TaskOutcome = parseTask(get("tasks/$taskId"))
+
+    fun pauseAccount(id: Long) { post("accounts/$id/pause") }
+
+    fun resumeAccount(id: Long) { post("accounts/$id/resume") }
+
+    fun updateAccount(id: Long, remark: String, fields: JSONObject) {
+        val body = JSONObject().put("remark", remark).put("fields", fields)
+        patch("accounts/$id", body)
+    }
+
+    fun deleteAccount(id: Long): DeleteResult {
+        val o = JSONObject(send("accounts/$id", "DELETE"))
+        return DeleteResult(o.optLong("refund_amount"), o.optLong("credits_now"))
+    }
+
+    fun renewAccount(id: Long, expectedExpiresAt: String?): RenewResult {
+        val body = JSONObject()
+        if (expectedExpiresAt == null) body.put("expected_expires_at", JSONObject.NULL)
+        else body.put("expected_expires_at", expectedExpiresAt)
+        val o = JSONObject(post("accounts/$id/renew", body))
+        return RenewResult(o.optString("expires_at"), o.optLong("credits_now"), o.optInt("days_added"))
+    }
+
+    // ------------------------------------------------------------------ enroll
+
+    fun enroll(project: String, remark: String, fields: JSONObject) {
+        val body = JSONObject().put("project", project).put("remark", remark).put("fields", fields)
+        post("enroll", body)
+    }
+
+    fun sendSms(project: String, phone: String): SmsSendResult {
+        val o = JSONObject(post("enroll/sms/send", JSONObject().put("project", project).put("phone", phone)))
+        return SmsSendResult(o.optInt("resend_after", 60))
+    }
+
+    fun verifySms(project: String, phone: String, code: String, remark: String?, allowEmpty: Boolean = false) {
+        val body = JSONObject().put("project", project).put("phone", phone).put("code", code)
+        if (!remark.isNullOrBlank()) body.put("remark", remark)
+        if (allowEmpty) body.put("allow_empty", true)
+        post("enroll/sms/verify", body)
+    }
+
+    fun startQr(project: String): QrStart =
+        parseQrStart(post("enroll/qr", JSONObject().put("project", project)))
+
+    fun pollQr(id: String): QrPoll = parseQrPoll(get("enroll/qr/${Uri.encode(id)}"))
+
+    fun uploadHar(resolver: ContentResolver, uri: Uri, fileName: String, project: String): HarImport {
+        val part = object : RequestBody() {
+            override fun contentType(): MediaType? = jsonType
+            override fun writeTo(sink: BufferedSink) {
+                val input = resolver.openInputStream(uri) ?: throw IOException("文件读取失败")
+                input.use { stream -> stream.source().use { source -> sink.writeAll(source) } }
+            }
+        }
+        val body = MultipartBody.Builder().setType(MultipartBody.FORM)
+            .addFormDataPart("project", project)
+            .addFormDataPart("file", fileName.ifBlank { "capture.har" }, part)
+            .build()
+        return parseHarImport(send("har", "POST", body = body))
+    }
+
+    // ------------------------------------------------------------------ credits / account
+
+    fun redeem(code: String): RedeemResult {
+        val o = JSONObject(post("credits/redeem", JSONObject().put("code", code)))
+        return RedeemResult(o.optLong("amount"), o.optLong("credits_now"))
+    }
+
+    fun changePassword(old: String, new: String) {
+        post("me/password", JSONObject().put("old_password", old).put("new_password", new))
+    }
+
+    fun tiers(): List<Tier> = parseTiers(get("pay/tiers"))
+
+    fun createPay(tier: String, payType: String): PayCreate {
+        val o = JSONObject(post("pay/create", JSONObject().put("tier", tier).put("pay_type", payType)))
+        val url = o.optString("pay_url")
+        if (url.isBlank()) throw ApiException(502, "pay_unavailable", "支付通道暂时不可用，稍后再试", body = o)
+        return PayCreate(url, o.optString("out_trade_no"))
+    }
+
+    fun syncPay(outTradeNo: String): PaySync {
+        val o = JSONObject(post("pay/sync", JSONObject().put("out_trade_no", outTradeNo)))
+        return PaySync(o.optString("status"), o.optLong("credits"), o.optBoolean("expired", false))
+    }
+
+    fun fetchBytes(path: String): ByteArray? {
+        val request = Request.Builder().url(base.resolve(path)!!).build()
+        return routes.execute(request, false).use { response ->
+            if (response.handshake?.tlsVersion != TlsVersion.TLS_1_3) throw SSLException("TLS")
+            if (!response.isSuccessful) null else response.body?.bytes()
+        }
+    }
+
+    // ------------------------------------------------------------------ legacy pilot surface
 
     // Calls are serialized by the ViewModel. Only the latest request is timed.
     fun load(previous: Home?, login: JSONObject? = null): Screen {

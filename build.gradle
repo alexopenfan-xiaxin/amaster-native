@@ -11,7 +11,7 @@ android {
         minSdk 26
         targetSdk 35
         versionCode = 200 + (System.getenv('GITHUB_RUN_NUMBER') ?: '1').toInteger()
-        versionName '0.1.2-pilot'
+        versionName '0.2.0-native'
     }
     buildFeatures { compose true }
     compileOptions {
@@ -37,6 +37,8 @@ dependencies {
     implementation 'androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.7'
     implementation 'com.squareup.okhttp3:okhttp:4.12.0'
     implementation 'org.conscrypt:conscrypt-android:2.10.0'
+    implementation 'androidx.compose.material:material-icons-extended'
+    implementation 'com.caverock:androidsvg-aar:1.4'
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.json:json:20240303'
     testImplementation 'com.squareup.okhttp3:mockwebserver:4.12.0'
