@@ -16,6 +16,8 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Cancel
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Surface
@@ -578,7 +580,7 @@ fun ResultLine(text: String, ok: Boolean = true) {
     val c = LocalNativeColors.current
     Row(Modifier.padding(vertical = 2.dp), verticalAlignment = Alignment.Top) {
         androidx.compose.material3.Icon(
-            if (ok) androidx.compose.material.icons.Icons.Outlined.CheckCircle else androidx.compose.material.icons.Icons.Outlined.Cancel,
+            if (ok) Icons.Outlined.CheckCircle else Icons.Outlined.Cancel,
             null, Modifier.padding(top = 2.dp).size(15.dp), tint = if (ok) c.ink3 else c.danger,
         )
         Spacer(Modifier.width(8.dp))
