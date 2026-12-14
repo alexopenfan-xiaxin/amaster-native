@@ -22,11 +22,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -280,6 +283,7 @@ private fun MarkdownHeading(text: String, size: Int, c: NativeColors, top: Int) 
 }
 
 @Composable
+@OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
 private fun inlineMarkdown(text: String, c: NativeColors): AnnotatedString {
     return remember(text, c) {
         buildAnnotatedString {
@@ -312,9 +316,17 @@ private fun inlineMarkdown(text: String, c: NativeColors): AnnotatedString {
                         val close = text.indexOf("](", i)
                         val end = if (close > i) text.indexOf(")", close) else -1
                         if (close > i && end > close) {
-                            pushStyle(SpanStyle(color = c.amberText, textDecoration = TextDecoration.Underline))
-                            append(text.substring(i + 1, close))
-                            pop()
+                            val url = text.substring(close + 2, end)
+                            withLink(
+                                LinkAnnotation.Url(
+                                    url,
+                                    TextLinkStyles(
+                                        style = SpanStyle(color = c.amberText, textDecoration = TextDecoration.Underline)
+                                    ),
+                                )
+                            ) {
+                                append(text.substring(i + 1, close))
+                            }
                             i = end + 1
                         } else {
                             append(text[i]); i++
