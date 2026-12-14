@@ -156,8 +156,9 @@ fun MeScreen(model: PilotModel) {
                     }
                 }
 
-                Box(Modifier.padding(start = 2.dp, top = 40.dp)) {
+                Row(Modifier.padding(start = 2.dp, top = 40.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     TextBtn("退出登录", { model.logout() }, color = c.ink2, fontSize = 13.sp)
+                    TextBtn("管理后台", { model.openAdmin() }, color = c.ink3, fontSize = 13.sp)
                 }
             }
         }

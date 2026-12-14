@@ -78,35 +78,47 @@ private fun AppRoot(model: PilotModel) {
                 LoadingBox()
             }
             else -> {
-                BackHandler(enabled = model.canGoBack) { model.back() }
-                when (val route = model.route) {
-                    Route.Dashboard, Route.Projects, Route.Mine, Route.Me -> {
-                        when (route) {
-                            Route.Dashboard -> DashboardScreen(model)
-                            Route.Projects -> ProjectsScreen(model)
-                            Route.Mine -> MineScreen(model)
-                            Route.Me -> MeScreen(model)
-                            else -> {}
+                val admin = model.adminPage
+                if (admin != null) {
+                    BackHandler {
+                        when (admin) {
+                            AdminPage.Login, AdminPage.Users -> model.closeAdmin()
+                            else -> model.adminNavigate(AdminPage.Users)
                         }
-                        NativeTabBar(model.route, { model.switchTab(it) })
                     }
-                    Route.Ledger -> LedgerScreen(model)
-                    is Route.Enroll -> EnrollScreen(model, route.slug)
-                    Route.Login, Route.Register -> LoginScreen(model)
-                }
-                ToastHost(model.toast)
-                if (model.loadError.isNotBlank()) {
-                    Box(Modifier.fillMaxSize().statusBarsPadding(), contentAlignment = Alignment.TopCenter) {
-                        Surface(
-                            onClick = { model.refreshAll(true) },
-                            modifier = Modifier.padding(top = 56.dp),
-                            shape = CircleShape,
-                            color = c.glass,
-                            contentColor = c.danger,
-                            border = BorderStroke(0.75.dp, c.rim),
-                            shadowElevation = if (c.dark) 0.dp else 4.dp,
-                        ) {
-                            Text("刷新失败，点击重试", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), fontSize = 13.sp)
+                    NativeTheme(false) { AdminRoot(model) }
+                    ToastHost(model.toast)
+                } else {
+                    BackHandler(enabled = model.canGoBack) { model.back() }
+                    when (val route = model.route) {
+                        Route.Dashboard, Route.Projects, Route.Mine, Route.Me -> {
+                            when (route) {
+                                Route.Dashboard -> DashboardScreen(model)
+                                Route.Projects -> ProjectsScreen(model)
+                                Route.Mine -> MineScreen(model)
+                                Route.Me -> MeScreen(model)
+                                else -> {}
+                            }
+                            NativeTabBar(model.route, { model.switchTab(it) })
+                        }
+                        Route.Ledger -> LedgerScreen(model)
+                        is Route.Enroll -> EnrollScreen(model, route.slug)
+                        Route.Login, Route.Register -> LoginScreen(model)
+                    }
+                    ToastHost(model.toast)
+                    if (model.loadError.isNotBlank()) {
+                        Box(Modifier.fillMaxSize().statusBarsPadding(), contentAlignment = Alignment.TopCenter) {
+                            Surface(
+                                onClick = { model.refreshAll(true) },
+                                modifier = Modifier.padding(top = 56.dp),
+                                shape = CircleShape,
+                                color = c.glass,
+                                contentColor = c.danger,
+                                border = BorderStroke(0.75.dp, c.rim),
+                                shadowElevation = if (c.dark) 0.dp else 4.dp,
+                            ) {
+                                Text("刷新失败，点击重试", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), fontSize = 13.sp)
+                            }
                         }
                     }
                 }

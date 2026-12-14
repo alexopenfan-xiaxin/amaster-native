@@ -21,30 +21,50 @@ data class Home(val user: String, val credits: Long, val projects: List<Project>
 data class Screen(val home: Home? = null, val trace: String = "", val error: String = "", val busy: Boolean = false)
 
 private class Session(private val prefs: SharedPreferences? = null) : CookieJar {
-    private var cookie: Cookie? = null
+    private val cookies = mutableMapOf<String, Cookie>()
     init {
-        val saved = prefs?.getString("session_cookie", null)
+        load("session_cookie", "amaster_session")
+        load("admin_session_cookie", "amaster_admin_session")
+    }
+    private fun load(key: String, name: String) {
+        val saved = prefs?.getString(key, null)
         if (!saved.isNullOrBlank()) {
-            cookie = runCatching { Cookie.parse("https://amaster.openfan.dpdns.org/".toHttpUrl(), saved) }.getOrNull()
+            runCatching { Cookie.parse("https://amaster.openfan.dpdns.org/".toHttpUrl(), saved) }.getOrNull()
+                ?.let { if (it.name == name) cookies[name] = it }
         }
     }
-    private fun persist() {
+    private fun persist(name: String) {
+        val key = if (name == "amaster_admin_session") "admin_session_cookie" else "session_cookie"
+        val value = cookies[name]
         prefs?.edit()?.apply {
-            if (cookie == null) remove("session_cookie") else putString("session_cookie", cookie!!.toString())
+            if (value == null) remove(key) else putString(key, value.toString())
         }?.apply()
     }
     override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
-        cookies.lastOrNull { it.name == "amaster_session" && it.secure && it.httpOnly && it.matches(url) }?.let {
-            cookie = it
-            persist()
+        cookies.filter {
+            (it.name == "amaster_session" || it.name == "amaster_admin_session") &&
+                it.secure && it.httpOnly && it.matches(url)
+        }.forEach { saved ->
+            if (saved.expiresAt <= System.currentTimeMillis()) this.cookies.remove(saved.name)
+            else this.cookies[saved.name] = saved
+            persist(saved.name)
         }
     }
-    override fun loadForRequest(url: HttpUrl) = listOfNotNull(cookie?.takeIf {
-        it.matches(url) && it.expiresAt > System.currentTimeMillis()
-    })
-    fun clear() {
-        cookie = null
-        persist()
+    override fun loadForRequest(url: HttpUrl): List<Cookie> {
+        val now = System.currentTimeMillis()
+        return cookies.values.filter { it.matches(url) && it.expiresAt > now }
+    }
+    fun clearAll() {
+        cookies.clear()
+        prefs?.edit()?.remove("session_cookie")?.remove("admin_session_cookie")?.apply()
+    }
+    fun clearUser() {
+        cookies.remove("amaster_session")
+        persist("amaster_session")
+    }
+    fun clearAdmin() {
+        cookies.remove("amaster_admin_session")
+        persist("amaster_admin_session")
     }
 }
 
@@ -75,7 +95,9 @@ class Api(builder: OkHttpClient.Builder, private val base: HttpUrl = "https://am
     private val first = builder.cookieJar(session).build()
     private val routes = Routes(first) { compatibleBuilder().cookieJar(session).build() }
     private val jsonType = "application/json".toMediaType()
-    fun logout() { session.clear() }
+    fun logout() { session.clearAll() }
+    fun clearUserSession() { session.clearUser() }
+    fun clearAdminSession() { session.clearAdmin() }
 
     // ------------------------------------------------------------------ transport helpers
 
@@ -140,7 +162,7 @@ class Api(builder: OkHttpClient.Builder, private val base: HttpUrl = "https://am
 
     fun logoutRemote() {
         runCatching { post("auth/logout") }
-        session.clear()
+        session.clearUser()
     }
 
     fun bindQq(qq: String): User {
@@ -262,6 +284,103 @@ class Api(builder: OkHttpClient.Builder, private val base: HttpUrl = "https://am
             if (response.handshake?.tlsVersion != TlsVersion.TLS_1_3) throw SSLException("TLS")
             if (!response.isSuccessful) null else response.body?.bytes()
         }
+    }
+
+    // ------------------------------------------------------------------ admin console
+
+    fun adminMe(): String = JSONObject(get("admin/me")).optString("username")
+
+    fun adminLogin(username: String, password: String) {
+        post("admin/auth/login", JSONObject().put("username", username).put("password", password))
+    }
+
+    fun adminLogout() {
+        runCatching { post("admin/auth/logout") }
+        session.clearAdmin()
+    }
+
+    fun adminUsers(): List<AdminUser> = parseAdminUsers(get("admin/users"))
+
+    fun adminCreateUser(username: String, password: String, credits: Long) {
+        post("admin/users", JSONObject().put("username", username).put("password", password).put("credits", credits))
+    }
+
+    fun adminUpdateUser(id: Long, creditsDelta: Int?, reason: String?, status: String?) {
+        val body = JSONObject()
+        if (creditsDelta != null) body.put("credits_delta", creditsDelta)
+        if (reason != null) body.put("reason", reason)
+        if (status != null) body.put("status", status)
+        patch("admin/users/$id", body)
+    }
+
+    fun adminResetPassword(id: Long, password: String) {
+        post("admin/users/$id/reset-password", JSONObject().put("password", password))
+    }
+
+    fun adminProjects(): List<AdminProject> = parseAdminProjects(get("admin/projects"))
+
+    fun adminCreateProject(body: JSONObject) {
+        post("admin/projects", body)
+    }
+
+    fun adminUpdateProject(id: Long, body: JSONObject) {
+        patch("admin/projects/$id", body)
+    }
+
+    fun adminBatches(): List<AdminBatch> = parseAdminBatches(get("admin/cards"))
+
+    fun adminGenerateCards(amount: Long, count: Int): AdminCardsGenerated {
+        val o = JSONObject(post("admin/cards", JSONObject().put("amount", amount).put("count", count)))
+        val arr = o.optJSONArray("codes") ?: JSONArray()
+        return AdminCardsGenerated(
+            o.optString("issue_batch"), o.optLong("amount"),
+            List(arr.length()) { i -> arr.optString(i) },
+        )
+    }
+
+    fun adminVoidCards(batch: String) {
+        post("admin/cards/void", JSONObject().put("issue_batch", batch).put("reason", "整批作废"))
+    }
+
+    fun adminTokens(): List<AdminToken> = parseAdminTokens(get("admin/tokens"))
+
+    fun adminCreateToken(project: String, label: String): AdminCreatedToken =
+        parseCreatedToken(post("admin/tokens", JSONObject().put("project", project).put("label", label)))
+
+    fun adminRevokeToken(id: Long) {
+        post("admin/tokens/$id/revoke")
+    }
+
+    fun adminInvites(): List<AdminInvite> = parseAdminInvites(get("admin/invites"))
+
+    fun adminCreateInvites(count: Int, note: String?, expiresDays: Int?): AdminCreatedInvites {
+        val body = JSONObject().put("count", count)
+        if (note != null) body.put("note", note) else body.put("note", JSONObject.NULL)
+        if (expiresDays != null) body.put("expires_days", expiresDays)
+        return parseCreatedInvites(post("admin/invites", body))
+    }
+
+    fun adminRevokeInvite(id: Long) {
+        send("admin/invites/$id", "DELETE")
+    }
+
+    fun adminAudit(limit: Int = 100): List<AdminAudit> = parseAdminAudit(get("admin/audit?limit=$limit"))
+
+    fun adminUploadImage(resolver: ContentResolver, uri: Uri, fileName: String): String {
+        val part = object : RequestBody() {
+            override fun contentType(): MediaType? = "image/*".toMediaType()
+            override fun writeTo(sink: BufferedSink) {
+                val input = resolver.openInputStream(uri) ?: throw IOException("文件读取失败")
+                input.use { stream -> stream.source().use { source -> sink.writeAll(source) } }
+            }
+        }
+        val body = MultipartBody.Builder().setType(MultipartBody.FORM)
+            .addFormDataPart("file", fileName.ifBlank { "image.png" }, part)
+            .build()
+        val o = JSONObject(send("admin/tutorial/image", "POST", body = body))
+        val url = o.optString("url")
+        if (url.isBlank()) throw IOException("上传失败")
+        return url
     }
 
     // ------------------------------------------------------------------ legacy pilot surface

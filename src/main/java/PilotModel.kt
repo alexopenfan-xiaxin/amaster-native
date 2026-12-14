@@ -29,6 +29,8 @@ sealed interface Route {
     data object Register : Route
 }
 
+enum class AdminPage { Login, Users, Projects, Cards, Tokens, Invites, Audit }
+
 data class QueryUi(
     val pending: Boolean = false,
     val state: String? = null,
@@ -85,6 +87,10 @@ class PilotModel(app: Application) : AndroidViewModel(app) {
         private set
 
     val queryStates = mutableStateMapOf<Long, QueryUi>()
+    var adminPage by mutableStateOf<AdminPage?>(null)
+        private set
+    var adminUser by mutableStateOf<String?>(null)
+        private set
     var openRedeem by mutableStateOf(false)
         private set
     var mineExpiringOnly by mutableStateOf(false)
@@ -131,7 +137,7 @@ class PilotModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun sessionExpired() {
-        api.logout()
+        api.clearUserSession()
         user = null
         summary = null
         projects = emptyList()
@@ -659,4 +665,117 @@ class PilotModel(app: Application) : AndroidViewModel(app) {
     fun loadTutorialImage(path: String, done: (ByteArray?) -> Unit) {
         call({ api.fetchBytes(path) }, { done(it.getOrNull()) })
     }
+
+    // ------------------------------------------------------------------ admin console
+
+    fun openAdmin() {
+        if (adminPage != null) return
+        if (!adminUser.isNullOrBlank()) adminPage = AdminPage.Users
+        else {
+            adminPage = AdminPage.Login
+            adminCall({ api.adminMe() }) { r ->
+                val name = r.getOrNull()
+                if (!name.isNullOrBlank()) {
+                    adminUser = name
+                    adminPage = AdminPage.Users
+                } else {
+                    adminUser = null
+                    adminPage = AdminPage.Login
+                }
+            }
+        }
+    }
+
+    fun adminNavigate(page: AdminPage) { adminPage = page }
+
+    fun closeAdmin() { adminPage = null }
+
+    fun adminLogin(username: String, password: String, done: (String?) -> Unit) {
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) { api.adminLogin(username, password) }
+                adminUser = username
+                adminPage = AdminPage.Users
+                done(null)
+            } catch (e: ApiException) {
+                done(e.message.ifBlank { if (e.status == 429) "登录失败次数过多，请稍后再试" else "用户名或密码不正确" })
+            } catch (e: Exception) {
+                done(friendly(e))
+            }
+        }
+    }
+
+    fun adminLogout() {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { runCatching { api.adminLogout() } }
+            adminUser = null
+            adminPage = AdminPage.Login
+        }
+    }
+
+    fun <T> adminCall(work: suspend () -> T, done: (Result<T>) -> Unit) {
+        viewModelScope.launch {
+            val result: Result<T> = try {
+                Result.success(withContext(Dispatchers.IO) { work() })
+            } catch (e: ApiException) {
+                if (e.status == 401) {
+                    api.clearAdminSession()
+                    adminUser = null
+                    adminPage = AdminPage.Login
+                }
+                Result.failure(e)
+            } catch (e: LinkageError) {
+                Result.failure(IOException(explain(e)))
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+            done(result)
+        }
+    }
+
+    fun adminError(result: Result<*>): String? {
+        val e = result.exceptionOrNull() ?: return null
+        if (e is ApiException) {
+            if (e.status == 401) return null
+            return "${e.code}：${e.message}"
+        }
+        return friendly(e)
+    }
+
+    fun adminLoadUsers(done: (Result<List<AdminUser>>) -> Unit) = adminCall({ api.adminUsers() }, done)
+    fun adminCreateUser(username: String, password: String, credits: Long, done: (Result<Unit>) -> Unit) =
+        adminCall({ api.adminCreateUser(username, password, credits) }, done)
+    fun adminUpdateUser(id: Long, delta: Int?, reason: String?, status: String?, done: (Result<Unit>) -> Unit) =
+        adminCall({ api.adminUpdateUser(id, delta, reason, status) }, done)
+    fun adminResetPassword(id: Long, password: String, done: (Result<Unit>) -> Unit) =
+        adminCall({ api.adminResetPassword(id, password) }, done)
+
+    fun adminLoadProjects(done: (Result<List<AdminProject>>) -> Unit) = adminCall({ api.adminProjects() }, done)
+    fun adminCreateProject(body: JSONObject, done: (Result<Unit>) -> Unit) =
+        adminCall({ api.adminCreateProject(body) }, done)
+    fun adminUpdateProject(id: Long, body: JSONObject, done: (Result<Unit>) -> Unit) =
+        adminCall({ api.adminUpdateProject(id, body) }, done)
+    fun adminUploadImage(uri: Uri, name: String, done: (Result<String>) -> Unit) =
+        adminCall({ api.adminUploadImage(getApplication<Application>().contentResolver, uri, name) }, done)
+
+    fun adminLoadBatches(done: (Result<List<AdminBatch>>) -> Unit) = adminCall({ api.adminBatches() }, done)
+    fun adminGenerateCards(amount: Long, count: Int, done: (Result<AdminCardsGenerated>) -> Unit) =
+        adminCall({ api.adminGenerateCards(amount, count) }, done)
+    fun adminVoidCards(batch: String, done: (Result<Unit>) -> Unit) =
+        adminCall({ api.adminVoidCards(batch) }, done)
+
+    fun adminLoadTokens(done: (Result<List<AdminToken>>) -> Unit) = adminCall({ api.adminTokens() }, done)
+    fun adminCreateToken(project: String, label: String, done: (Result<AdminCreatedToken>) -> Unit) =
+        adminCall({ api.adminCreateToken(project, label) }, done)
+    fun adminRevokeToken(id: Long, done: (Result<Unit>) -> Unit) =
+        adminCall({ api.adminRevokeToken(id) }, done)
+
+    fun adminLoadInvites(done: (Result<List<AdminInvite>>) -> Unit) = adminCall({ api.adminInvites() }, done)
+    fun adminCreateInvites(count: Int, note: String?, days: Int?, done: (Result<AdminCreatedInvites>) -> Unit) =
+        adminCall({ api.adminCreateInvites(count, note, days) }, done)
+    fun adminRevokeInvite(id: Long, done: (Result<Unit>) -> Unit) =
+        adminCall({ api.adminRevokeInvite(id) }, done)
+
+    fun adminLoadAudit(done: (Result<List<AdminAudit>>) -> Unit) =
+        adminCall({ api.adminAudit(100) }, done)
 }
