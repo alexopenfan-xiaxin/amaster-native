@@ -1,0 +1,39 @@
+name: Native Pilot
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['src/**', 'build.gradle', 'settings.gradle', 'gradle.properties']
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - run: gradle --no-daemon testDebugUnitTest assembleRelease
+      - name: Verify pilot APK
+        run: |
+          set -euo pipefail
+          cp build/outputs/apk/release/*.apk A-Master-Native.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs A-Master-Native.apk
+          sha256sum A-Master-Native.apk > SHA256SUMS
+          du -h A-Master-Native.apk >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: A-Master-Native
+          path: |
+            A-Master-Native.apk
+            SHA256SUMS
+          if-no-files-found: error
