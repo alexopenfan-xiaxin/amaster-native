@@ -11,6 +11,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -201,6 +202,8 @@ class PilotModel(app: Application) : AndroidViewModel(app) {
             ov.user?.let { user = it }
             dataLoaded = true
             loadError = ""
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: ApiException) {
             if (e.status == 401) {
                 sessionExpired()
@@ -380,6 +383,8 @@ class PilotModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val result: Result<T> = try {
                 Result.success(withContext(Dispatchers.IO) { work() })
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: ApiException) {
                 if (e.status == 401) sessionExpired()
                 Result.failure(e)
@@ -631,6 +636,8 @@ class PilotModel(app: Application) : AndroidViewModel(app) {
             val r = withContext(Dispatchers.IO) { api.syncPay(order) }
             if (r.status == "paid") refreshAll(true)
             Result.success(r)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: ApiException) {
             if (e.status == 401) sessionExpired()
             Result.failure(e)
@@ -652,6 +659,8 @@ class PilotModel(app: Application) : AndroidViewModel(app) {
                 val (s, page) = withContext(Dispatchers.IO) { api.summary() to api.ledger(100) }
                 summary = s
                 ledger = page
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: ApiException) {
                 if (e.status == 401) sessionExpired() else ledgerError = friendly(e)
             } catch (e: Exception) {
@@ -717,6 +726,8 @@ class PilotModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val result: Result<T> = try {
                 Result.success(withContext(Dispatchers.IO) { work() })
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: ApiException) {
                 if (e.status == 401) {
                     api.clearAdminSession()

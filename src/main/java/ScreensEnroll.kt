@@ -612,7 +612,12 @@ private fun decodeQrSvg(dataUrl: String): androidx.compose.ui.graphics.ImageBitm
             URLDecoder.decode(payload, "UTF-8")
         }
         val svg = SVG.getFromString(svgText)
+        runCatching {
+            svg.setDocumentWidth("600")
+            svg.setDocumentHeight("600")
+        }
         val picture = svg.renderToPicture()
+        if (picture.width <= 0 || picture.height <= 0) return null
         val bitmap = Bitmap.createBitmap(600, 600, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         canvas.drawColor(android.graphics.Color.WHITE)

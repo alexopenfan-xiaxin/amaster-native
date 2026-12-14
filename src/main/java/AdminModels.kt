@@ -76,7 +76,13 @@ internal fun parseAdminProject(o: JSONObject): AdminProject {
     val fieldsArr = o.optJSONArray("fields") ?: JSONArray()
     val fields = List(fieldsArr.length()) { i ->
         val f = fieldsArr.getJSONObject(i)
-        AdminField(f.optString("key"), f.optString("label"), f.optString("type"), f.optBoolean("required"))
+        val req = when (val v = f.opt("required")) {
+            is Boolean -> v
+            is Number -> v.toInt() != 0
+            is String -> v == "1" || v.equals("true", true)
+            else -> false
+        }
+        AdminField(f.optString("key"), f.optString("label"), f.optString("type"), req)
     }
     return AdminProject(
         id = o.optLong("id"), slug = o.optString("slug"), name = o.optString("name"),
