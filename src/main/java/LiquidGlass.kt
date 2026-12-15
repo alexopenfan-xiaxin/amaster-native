@@ -127,12 +127,12 @@ fun Modifier.liquidGlass(
         },
         layerBlock = pressState?.let { state ->
             {
-                val progress = state.progress
-                if (progress > 0f) {
-                    val grow = LiquidInteractionTokens.PressGrowDp.dp.toPx() /
-                        maxOf(size.width, size.height, 1f)
-                    scaleX = 1f + grow * progress
-                    scaleY = 1f + grow * progress
+                    val progress = state.progress
+                    if (progress > 0f) {
+                        val grow = LiquidInteractionTokens.PressGrowDp.dp.toPx() /
+                            maxOf(size.width.toFloat(), size.height.toFloat(), 1f)
+                        scaleX = 1f + grow * progress
+                        scaleY = 1f + grow * progress
                 }
             }
         },

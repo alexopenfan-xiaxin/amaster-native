@@ -65,6 +65,7 @@ fun LiquidSelectionLens(
 ) {
     val lift = state.lift.coerceIn(0f, 1f)
     val lensTint = lerp(restTint, liftTint, lift)
+    val activeSaturation = 1f + (saturation - 1f) * lift
     val lensShadow = if (lift > 0.01f && shadowColor.alpha > 0f) {
         Shadow(
             radius = 11.dp,
@@ -93,7 +94,7 @@ fun LiquidSelectionLens(
                 shadow = lensShadow,
                 refraction = lift > 0.01f,
                 blurRadius = blurRadius * lift,
-                saturation = saturation,
+                saturation = activeSaturation,
                 refractionHeight = refractionHeight * lift,
                 refractionAmount = refractionAmount * lift,
             ),
