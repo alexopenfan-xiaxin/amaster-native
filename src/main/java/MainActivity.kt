@@ -91,7 +91,9 @@ private fun AppRoot(model: PilotModel) {
                             }
                         }
                         Box(Modifier.fillMaxSize().layerBackdrop(contentBackdrop)) {
-                            NativeTheme(false) { AdminRoot(model) }
+                            CompositionLocalProvider(LocalLiquidGlassBackdrop provides null) {
+                                NativeTheme(false) { AdminRoot(model) }
+                            }
                         }
                         ToastHost(model.toast, contentBackdrop)
                     } else {

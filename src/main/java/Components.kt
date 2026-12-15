@@ -307,8 +307,17 @@ fun IconCircleButton(icon: ImageVector, onClick: () -> Unit, contentDescription:
 @Composable
 fun SegmentedControl(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
     val c = LocalNativeColors.current
+    val backdrop = LocalLiquidGlassBackdrop.current
+    val shape = CircleShape
     Row(
-        modifier = modifier.height(32.dp).background(c.well, CircleShape).padding(2.dp),
+        modifier = modifier.height(32.dp).liquidGlassFlat(
+            backdrop = backdrop,
+            shape = shape,
+            tint = c.fieldGlass,
+            rimShine = c.fieldRimShine,
+            shadow = if (c.dark) null else LiquidGlassTokens.ControlShadow,
+            saturation = c.fieldSaturation,
+        ).padding(2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         options.forEachIndexed { index, label ->
@@ -316,7 +325,7 @@ fun SegmentedControl(options: List<String>, selected: Int, onSelect: (Int) -> Un
             Surface(
                 onClick = { onSelect(index) },
                 modifier = Modifier.weight(1f).fillMaxHeight(),
-                shape = CircleShape,
+                shape = shape,
                 color = if (on) c.selected else Color.Transparent,
                 contentColor = c.ink,
                 shadowElevation = if (on && !c.dark) 1.dp else 0.dp,
