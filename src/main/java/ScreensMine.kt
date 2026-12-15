@@ -33,16 +33,14 @@ private data class MineGroup(val project: ProjectInfo, val items: List<Account>,
 @Composable
 fun MineScreen(model: PilotModel) {
     val c = LocalNativeColors.current
-    val expiringOnly = model.mineExpiringOnly
     var search by rememberSaveable { mutableStateOf("") }
-    val groups = remember(model.accounts, model.projects, expiringOnly, search) {
+    val groups = remember(model.accounts, model.projects, search) {
         val byProject = model.accounts.groupBy { it.projectId }
         val term = search.trim().lowercase()
         model.projects.mapNotNull { p ->
             val all = byProject[p.id] ?: return@mapNotNull null
             val items = all.filter {
-                (!expiringOnly || expiresWithinWeek(it)) &&
-                    (term.isEmpty() || it.remark.lowercase().contains(term))
+                term.isEmpty() || it.remark.lowercase().contains(term)
             }
             if (items.isEmpty()) null else MineGroup(p, items, items.count { expiresWithinWeek(it) })
         }
@@ -58,12 +56,11 @@ fun MineScreen(model: PilotModel) {
         ) {
             TopBar()
             PageTitle("我的项目")
-            Row(
+            Box(
                 Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Surface(
-                    modifier = Modifier.weight(1f).height(44.dp).liquidGlass(
+                    modifier = Modifier.fillMaxWidth().height(44.dp).liquidGlass(
                         backdrop = backdrop,
                         shape = CircleShape,
                         tint = c.fieldGlass,
@@ -95,27 +92,6 @@ fun MineScreen(model: PilotModel) {
                         )
                     }
                 }
-                Spacer(Modifier.width(10.dp))
-                Surface(
-                    onClick = { model.setExpiringFilter(!expiringOnly) },
-                    modifier = Modifier.height(40.dp).liquidGlass(
-                        backdrop = backdrop,
-                        shape = CircleShape,
-                        tint = if (expiringOnly) c.glow else c.fieldGlass,
-                        rimShine = c.fieldRimShine,
-                        shadow = if (c.dark) null else LiquidGlassTokens.ControlShadow,
-                        refraction = !expiringOnly,
-                        blurRadius = if (expiringOnly) 0.dp else LiquidGlassTokens.Blur,
-                        saturation = c.fieldSaturation,
-                    ),
-                    shape = CircleShape,
-                    color = Color.Transparent,
-                    contentColor = c.ink,
-                ) {
-                    Box(Modifier.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
-                        Text("7 天内到期", color = c.ink, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                    }
-                }
             }
             Text(
                 "${groups.sumOf { it.items.size }} 个账号",
@@ -124,12 +100,11 @@ fun MineScreen(model: PilotModel) {
             )
             if (groups.isEmpty()) {
                 EmptyState(
-                    if (expiringOnly || search.isNotBlank()) "没有符合条件的账号" else "还没有账号",
-                    actionText = if (expiringOnly || search.isNotBlank()) "清空筛选" else "前往项目中心",
+                    if (search.isNotBlank()) "没有符合条件的账号" else "还没有账号",
+                    actionText = if (search.isNotBlank()) "清空筛选" else "前往项目中心",
                     onAction = {
-                        if (expiringOnly || search.isNotBlank()) {
+                        if (search.isNotBlank()) {
                             search = ""
-                            model.clearExpiringFilter()
                         } else model.switchTab(Route.Projects)
                     },
                 )

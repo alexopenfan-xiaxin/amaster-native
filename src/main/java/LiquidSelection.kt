@@ -50,6 +50,7 @@ private class LiquidCompoundBackdrop(
 @Composable
 fun LiquidSelectionLens(
     backdrop: Backdrop?,
+    restBackdrop: Backdrop? = null,
     state: LiquidDragSelectState,
     slotWidth: Dp,
     restTint: Color,
@@ -64,8 +65,9 @@ fun LiquidSelectionLens(
     shadowColor: Color = Color.Black.copy(alpha = 0.11f),
 ) {
     val lift = state.lift.coerceIn(0f, 1f)
+    val resting = lift <= 0.01f
     val lensTint = lerp(restTint, liftTint, lift)
-    val activeSaturation = 1f + (saturation - 1f) * lift
+    val activeSaturation = if (resting) 1f else saturation
     val lensShadow = if (lift > 0.01f && shadowColor.alpha > 0f) {
         Shadow(
             radius = 11.dp,
@@ -75,28 +77,30 @@ fun LiquidSelectionLens(
     } else {
         null
     }
+    val lensModifier = Modifier
+        .fillMaxHeight()
+        .width(slotWidth)
+        .graphicsLayer {
+            val w = size.width.toFloat().coerceAtLeast(1f)
+            val h = size.height.toFloat().coerceAtLeast(1f)
+            translationX = state.position * w
+            scaleX = 1f + growX.toPx() / w * lift
+            scaleY = 1f + growY.toPx() / h * lift
+        }
     Box(
-        Modifier
-            .fillMaxHeight()
-            .width(slotWidth)
-            .graphicsLayer {
-                val w = size.width.toFloat().coerceAtLeast(1f)
-                val h = size.height.toFloat().coerceAtLeast(1f)
-                translationX = state.position * w
-                scaleX = 1f + growX.toPx() / w * lift
-                scaleY = 1f + growY.toPx() / h * lift
-            }
-            .liquidGlass(
-                backdrop = backdrop,
-                shape = CircleShape,
-                tint = lensTint,
-                rimShine = rimShine * lift,
-                shadow = lensShadow,
-                refraction = lift > 0.01f,
-                blurRadius = blurRadius * lift,
-                saturation = activeSaturation,
-                refractionHeight = refractionHeight * lift,
-                refractionAmount = refractionAmount * lift,
-            ),
+        lensModifier.liquidGlass(
+            // 静止态直接叠在已经模糊好的底栏玻璃上，只加 Web 的选中色；
+            // 抬起后才换回页面+标签背景，进入折射透镜状态。
+            backdrop = if (resting && restBackdrop != null) restBackdrop else backdrop,
+            shape = CircleShape,
+            tint = if (resting) restTint else lensTint,
+            rimShine = rimShine * lift,
+            shadow = lensShadow,
+            refraction = !resting,
+            blurRadius = if (resting) 0.dp else blurRadius * (0.35f + 0.65f * lift),
+            saturation = activeSaturation,
+            refractionHeight = refractionHeight * lift,
+            refractionAmount = refractionAmount * lift,
+        ),
     )
 }

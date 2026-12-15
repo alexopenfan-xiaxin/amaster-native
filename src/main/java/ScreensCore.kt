@@ -66,7 +66,7 @@ fun DashboardScreen(model: PilotModel) {
                     RowItem(
                         "7 天内到期", icon = Icons.Outlined.AccessTime,
                         value = "${summary?.expiringCount ?: 0} 个",
-                        current = true, showChevron = true, onClick = { model.openExpiring() },
+                        current = true,
                     )
                 }
             }

@@ -321,11 +321,12 @@ fun SegmentedControl(options: List<String>, selected: Int, onSelect: (Int) -> Un
     val safeSelected = selected.coerceIn(0, options.lastIndex)
     val state = rememberLiquidDragSelectState(options.size, safeSelected, onSelect)
     val labelsBackdrop = rememberLayerBackdrop()
+    val surfaceBackdrop = rememberLayerBackdrop()
     val lensBackdrop = rememberLiquidLensBackdrop(backdrop, labelsBackdrop)
     val shape = CircleShape
     Box(modifier.height(32.dp)) {
         Box(
-            Modifier.matchParentSize().liquidGlassFlat(
+            Modifier.matchParentSize().layerBackdrop(surfaceBackdrop).liquidGlassFlat(
                 backdrop = backdrop,
                 shape = shape,
                 tint = c.fieldGlass,
@@ -357,6 +358,7 @@ fun SegmentedControl(options: List<String>, selected: Int, onSelect: (Int) -> Un
             }
             LiquidSelectionLens(
                 backdrop = lensBackdrop,
+                restBackdrop = surfaceBackdrop,
                 state = state,
                 slotWidth = slotWidth,
                 restTint = if (c.dark) Color(0x4DEBEBF5) else Color.White,

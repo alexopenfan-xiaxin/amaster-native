@@ -193,6 +193,7 @@ private fun NativeTabBar(current: Route, onSelect: (Route) -> Unit, backdrop: Ba
         onSelect(tabs[index].route)
     }
     val labelsBackdrop = rememberLayerBackdrop()
+    val surfaceBackdrop = rememberLayerBackdrop()
     val lensBackdrop = rememberLiquidLensBackdrop(backdrop, labelsBackdrop)
     val shape = CircleShape
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
@@ -201,7 +202,7 @@ private fun NativeTabBar(current: Route, onSelect: (Route) -> Unit, backdrop: Ba
                 .fillMaxWidth().widthIn(max = 520.dp).height(60.dp),
         ) {
             Box(
-                Modifier.matchParentSize().liquidGlassFlat(
+                Modifier.matchParentSize().layerBackdrop(surfaceBackdrop).liquidGlassFlat(
                     backdrop = backdrop,
                     shape = shape,
                     tint = c.fieldGlass,
@@ -232,6 +233,7 @@ private fun NativeTabBar(current: Route, onSelect: (Route) -> Unit, backdrop: Ba
                 }
                 LiquidSelectionLens(
                     backdrop = lensBackdrop,
+                    restBackdrop = surfaceBackdrop,
                     state = state,
                     slotWidth = slotWidth,
                     restTint = c.tabRestTint,

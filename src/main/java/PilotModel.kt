@@ -94,7 +94,6 @@ class PilotModel(app: Application) : AndroidViewModel(app) {
         private set
     var openRedeem by mutableStateOf(false)
         private set
-    var mineExpiringOnly by mutableStateOf(false)
         private set
     var toast by mutableStateOf<String?>(null)
         private set
@@ -236,7 +235,6 @@ class PilotModel(app: Application) : AndroidViewModel(app) {
     fun switchTab(target: Route) {
         stack.clear()
         route = target
-        if (target == Route.Mine) mineExpiringOnly = false
         if (target == Route.Ledger) loadLedger()
         if (target == Route.Dashboard || target == Route.Projects || target == Route.Mine || target == Route.Me) {
             refreshAll(true)
@@ -256,20 +254,6 @@ class PilotModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun openExpiring() {
-        stack.clear()
-        route = Route.Mine
-        mineExpiringOnly = true
-    }
-
-    fun clearExpiringFilter() {
-        mineExpiringOnly = false
-    }
-
-    fun setExpiringFilter(value: Boolean) {
-        mineExpiringOnly = value
-    }
-
     fun openEnroll(slug: String) {
         stack.add(route)
         route = Route.Enroll(slug)
@@ -278,7 +262,6 @@ class PilotModel(app: Application) : AndroidViewModel(app) {
     fun finishEnroll() {
         queryStates.clear()
         stack.clear()
-        mineExpiringOnly = false
         route = Route.Mine
         refreshAll(true)
     }
