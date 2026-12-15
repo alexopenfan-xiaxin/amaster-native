@@ -94,7 +94,6 @@ class PilotModel(app: Application) : AndroidViewModel(app) {
         private set
     var openRedeem by mutableStateOf(false)
         private set
-        private set
     var toast by mutableStateOf<String?>(null)
         private set
     private var toastJob: Job? = null
