@@ -11,7 +11,7 @@ android {
         minSdk 26
         targetSdk 35
         versionCode = 200 + (System.getenv('GITHUB_RUN_NUMBER') ?: '1').toInteger()
-        versionName '0.2.0-native'
+        versionName '0.2.1-native'
     }
     buildFeatures { compose true }
     compileOptions {
@@ -19,10 +19,27 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = '17' }
+    signingConfigs {
+        release {
+            def keystorePath = System.getenv('ANDROID_KEYSTORE_PATH')
+            if (keystorePath) {
+                storeFile file(keystorePath)
+                storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('ANDROID_KEY_ALIAS')
+                keyPassword System.getenv('ANDROID_KEY_PASSWORD')
+            }
+        }
+    }
     buildTypes {
         release {
-            // Test distribution only. Hosted runners have different debug certificates.
-            signingConfig signingConfigs.debug
+            def releaseRequested = gradle.startParameter.taskNames.any { it.toLowerCase().contains('release') }
+            if (System.getenv('ANDROID_KEYSTORE_PATH')) {
+                signingConfig signingConfigs.release
+            } else if (releaseRequested) {
+                throw new GradleException('Release signing keystore is not configured (ANDROID_KEYSTORE_PATH)')
+            } else {
+                signingConfig signingConfigs.debug
+            }
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'rules.pro'
