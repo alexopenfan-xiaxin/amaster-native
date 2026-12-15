@@ -25,6 +25,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
@@ -43,6 +44,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 
 @Composable
 fun GlassBox(
@@ -175,6 +178,7 @@ fun PrimaryCta(
 ) {
     val c = LocalNativeColors.current
     val backdrop = LocalLiquidGlassBackdrop.current
+    val pressState = rememberLiquidPressState()
     val fill = if (enabled) c.glow else c.well
     Surface(
         onClick = onClick,
@@ -187,6 +191,7 @@ fun PrimaryCta(
             shadow = if (c.dark || !enabled) null else LiquidGlassTokens.ControlShadow,
             refraction = false,
             blurRadius = 0.dp,
+            pressState = if (enabled && !loading) pressState else null,
         ),
         shape = CircleShape,
         color = Color.Transparent,
@@ -216,6 +221,7 @@ fun PillButton(
 ) {
     val c = LocalNativeColors.current
     val backdrop = LocalLiquidGlassBackdrop.current
+    val pressState = rememberLiquidPressState()
     val bg = when {
         !enabled -> c.well
         primary -> c.glow
@@ -234,6 +240,7 @@ fun PillButton(
             refraction = !primary && enabled,
             blurRadius = if (primary || !enabled) 0.dp else LiquidGlassTokens.Blur,
             saturation = c.fieldSaturation,
+            pressState = if (enabled && !loading) pressState else null,
         ),
         shape = CircleShape,
         color = Color.Transparent,
@@ -283,6 +290,7 @@ fun TextBtn(
 fun IconCircleButton(icon: ImageVector, onClick: () -> Unit, contentDescription: String, modifier: Modifier = Modifier) {
     val c = LocalNativeColors.current
     val backdrop = LocalLiquidGlassBackdrop.current
+    val pressState = rememberLiquidPressState()
     Surface(
         onClick = onClick,
         modifier = modifier.size(44.dp).liquidGlass(
@@ -293,6 +301,7 @@ fun IconCircleButton(icon: ImageVector, onClick: () -> Unit, contentDescription:
             shadow = if (c.dark) null else LiquidGlassTokens.ControlShadow,
             refraction = true,
             saturation = c.fieldSaturation,
+            pressState = pressState,
         ),
         shape = CircleShape,
         color = Color.Transparent,
@@ -306,32 +315,77 @@ fun IconCircleButton(icon: ImageVector, onClick: () -> Unit, contentDescription:
 
 @Composable
 fun SegmentedControl(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+    if (options.isEmpty()) return
     val c = LocalNativeColors.current
     val backdrop = LocalLiquidGlassBackdrop.current
+    val safeSelected = selected.coerceIn(0, options.lastIndex)
+    val state = rememberLiquidDragSelectState(options.size, safeSelected, onSelect)
+    val labelsBackdrop = rememberLayerBackdrop()
+    val lensBackdrop = rememberLiquidLensBackdrop(backdrop, labelsBackdrop)
     val shape = CircleShape
-    Row(
-        modifier = modifier.height(32.dp).liquidGlassFlat(
-            backdrop = backdrop,
-            shape = shape,
-            tint = c.fieldGlass,
-            rimShine = c.fieldRimShine,
-            shadow = if (c.dark) null else LiquidGlassTokens.ControlShadow,
-            saturation = c.fieldSaturation,
-        ).padding(2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        options.forEachIndexed { index, label ->
-            val on = index == selected
-            Surface(
-                onClick = { onSelect(index) },
-                modifier = Modifier.weight(1f).fillMaxHeight(),
+    Box(modifier.height(32.dp)) {
+        Box(
+            Modifier.matchParentSize().liquidGlassFlat(
+                backdrop = backdrop,
                 shape = shape,
-                color = if (on) c.selected else Color.Transparent,
-                contentColor = c.ink,
-                shadowElevation = if (on && !c.dark) 1.dp else 0.dp,
+                tint = c.fieldGlass,
+                rimShine = c.fieldRimShine,
+                shadow = if (c.dark) null else LiquidGlassTokens.ControlShadow,
+                saturation = c.fieldSaturation,
+            )
+        )
+        BoxWithConstraints(
+            Modifier.matchParentSize().padding(2.dp).liquidDragSelect(state),
+        ) {
+            val slotWidth = maxWidth / options.size
+            val visual = state.visualIndex
+            Row(
+                Modifier.fillMaxSize().layerBackdrop(labelsBackdrop),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text(label, fontSize = 13.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
+                options.forEachIndexed { index, label ->
+                    Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                        Text(
+                            label,
+                            color = if (index == visual) Color.Transparent else c.ink,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+            LiquidSelectionLens(
+                backdrop = lensBackdrop,
+                state = state,
+                slotWidth = slotWidth,
+                restTint = if (c.dark) Color(0x4DEBEBF5) else Color.White,
+                liftTint = c.tabLiftTint,
+                saturation = c.fieldSaturation,
+                rimShine = c.fieldRimShine,
+                refractionHeight = 2.5.dp,
+                refractionAmount = 9.dp,
+                blurRadius = 0.dp,
+                growX = LiquidInteractionTokens.SegmentLensGrowXDp.dp,
+                growY = LiquidInteractionTokens.SegmentLensGrowYDp.dp,
+                shadowColor = Color.Black.copy(alpha = 0.10f),
+            )
+            Row(
+                Modifier.fillMaxSize(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                options.forEachIndexed { index, label ->
+                    Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                        if (index == visual) {
+                            Text(
+                                label,
+                                color = c.ink,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                            )
+                        }
+                    }
                 }
             }
         }

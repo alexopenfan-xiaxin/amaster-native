@@ -44,6 +44,8 @@ data class NativeColors(
     val fieldGlass: Color,
     val fieldRimShine: Float,
     val fieldSaturation: Float,
+    val tabRestTint: Color,
+    val tabLiftTint: Color,
 )
 
 val LightColors = NativeColors(
@@ -69,6 +71,8 @@ val LightColors = NativeColors(
     fieldGlass = LiquidGlassTokens.FieldGlassLight,
     fieldRimShine = LiquidGlassTokens.FieldRimShineLight,
     fieldSaturation = LiquidGlassTokens.FieldSaturationLight,
+    tabRestTint = Color(0x1A000000),
+    tabLiftTint = Color(0x08000000),
 )
 
 val DarkColors = NativeColors(
@@ -94,6 +98,8 @@ val DarkColors = NativeColors(
     fieldGlass = LiquidGlassTokens.FieldGlassDark,
     fieldRimShine = LiquidGlassTokens.FieldRimShineDark,
     fieldSaturation = LiquidGlassTokens.FieldSaturationDark,
+    tabRestTint = Color(0x40000000),
+    tabLiftTint = Color(0x0EFFFFFF),
 )
 
 val LocalNativeColors = staticCompositionLocalOf { LightColors }

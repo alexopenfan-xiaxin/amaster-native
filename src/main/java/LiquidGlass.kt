@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
@@ -93,6 +94,7 @@ fun Modifier.liquidGlass(
     saturation: Float = LiquidGlassTokens.Saturation,
     refractionHeight: Dp? = null,
     refractionAmount: Dp? = null,
+    pressState: LiquidPressState? = null,
 ): Modifier {
     if (backdrop == null) {
         return this
@@ -101,12 +103,14 @@ fun Modifier.liquidGlass(
             .border(LiquidGlassTokens.RimWidth, Color.White.copy(alpha = rimShine), shape)
     }
 
-    return this.drawBackdrop(
+    return this
+        .then(if (pressState != null) Modifier.liquidPressInput(pressState) else Modifier)
+        .drawBackdrop(
         backdrop = backdrop,
         shape = { shape },
         effects = {
-            colorControls(saturation = saturation)
             blur(blurRadius.toPx())
+            colorControls(saturation = saturation)
             if (refraction) {
                 val autoDepth = min(
                     size.minDimension * LiquidGlassTokens.RefractionDepth,
@@ -119,6 +123,17 @@ fun Modifier.liquidGlass(
                     refractionAmount = amount,
                     chromaticAberration = true,
                 )
+            }
+        },
+        layerBlock = pressState?.let { state ->
+            {
+                val progress = state.progress
+                if (progress > 0f) {
+                    val grow = LiquidInteractionTokens.PressGrowDp.dp.toPx() /
+                        maxOf(size.width, size.height, 1f)
+                    scaleX = 1f + grow * progress
+                    scaleY = 1f + grow * progress
+                }
             }
         },
         highlight = {
@@ -135,6 +150,32 @@ fun Modifier.liquidGlass(
         },
         shadow = { shadow },
         onDrawSurface = { drawRect(tint) },
+        onDrawFront = {
+            if (pressState != null) {
+                val progress = pressState.progress
+                if (progress > 0f) {
+                    val radius = LiquidInteractionTokens.PressHighlightRadiusDp.dp.toPx()
+                    val center = pressState.position
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                Color.White.copy(
+                                    alpha = LiquidInteractionTokens.PressHighlightStrong * progress,
+                                ),
+                                Color.White.copy(
+                                    alpha = LiquidInteractionTokens.PressHighlightSoft * progress,
+                                ),
+                                Color.Transparent,
+                            ),
+                            center = center,
+                            radius = radius,
+                        ),
+                        radius = radius,
+                        center = center,
+                    )
+                }
+            }
+        },
     )
 }
 

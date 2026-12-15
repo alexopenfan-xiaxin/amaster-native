@@ -22,6 +22,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
@@ -30,6 +31,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 
 class MainActivity : androidx.activity.ComponentActivity() {
     private val model by viewModels<PilotModel>()
@@ -62,6 +64,7 @@ private fun AppRoot(model: PilotModel) {
     val c = LocalNativeColors.current
     val glassBackdrop = rememberLiquidGlassBackdrop()
     val contentBackdrop = rememberLiquidGlassBackdrop()
+    val retryPressState = rememberLiquidPressState()
     CompositionLocalProvider(LocalLiquidGlassBackdrop provides glassBackdrop) {
         Box(Modifier.fillMaxSize().background(c.canvas)) {
             val user = model.user
@@ -134,6 +137,7 @@ private fun AppRoot(model: PilotModel) {
                                         shadow = if (c.dark) null else LiquidGlassTokens.ControlShadow,
                                         refraction = true,
                                         saturation = c.fieldSaturation,
+                                        pressState = retryPressState,
                                     ),
                                     shape = CircleShape,
                                     color = Color.Transparent,
@@ -184,37 +188,75 @@ private fun NativeTabBar(current: Route, onSelect: (Route) -> Unit, backdrop: Ba
             TabSpec(Route.Me, "个人", Icons.Outlined.Person),
         )
     }
-    val active = indexOfRoute(current)
+    val active = indexOfRoute(current).coerceIn(0, tabs.lastIndex)
+    val state = rememberLiquidDragSelectState(tabs.size, active) { index ->
+        onSelect(tabs[index].route)
+    }
+    val labelsBackdrop = rememberLayerBackdrop()
+    val lensBackdrop = rememberLiquidLensBackdrop(backdrop, labelsBackdrop)
     val shape = CircleShape
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
-        Surface(
+        Box(
             modifier = Modifier.navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 20.dp)
-                .fillMaxWidth().widthIn(max = 520.dp).height(60.dp).liquidGlassFlat(
+                .fillMaxWidth().widthIn(max = 520.dp).height(60.dp),
+        ) {
+            Box(
+                Modifier.matchParentSize().liquidGlassFlat(
                     backdrop = backdrop,
                     shape = shape,
                     tint = c.fieldGlass,
                     rimShine = c.fieldRimShine,
                     shadow = if (c.dark) null else LiquidGlassTokens.ControlShadow,
                     saturation = c.fieldSaturation,
-                ),
-            shape = shape,
-            color = Color.Transparent,
-            contentColor = c.ink,
-        ) {
-            Row(Modifier.fillMaxSize().padding(4.dp)) {
-                tabs.forEachIndexed { index, tab ->
-                    val on = index == active
-                    Surface(
-                        onClick = { onSelect(tab.route) },
-                        modifier = Modifier.weight(1f).fillMaxHeight(),
-                        shape = CircleShape,
-                        color = if (on) c.well else Color.Transparent,
-                        contentColor = if (on) c.amber else c.ink,
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                            Icon(tab.icon, null, Modifier.size(26.dp), tint = if (on) c.amber else c.ink)
-                            Spacer(Modifier.height(1.dp))
-                            Text(tab.label, color = if (on) c.amber else c.ink, fontSize = 10.sp, fontWeight = FontWeight.Medium)
+                )
+            )
+            BoxWithConstraints(
+                Modifier.matchParentSize().padding(4.dp).liquidDragSelect(state),
+            ) {
+                val slotWidth = maxWidth / tabs.size
+                val visual = state.visualIndex
+                Row(Modifier.fillMaxSize().layerBackdrop(labelsBackdrop)) {
+                    tabs.forEachIndexed { index, tab ->
+                        Column(
+                            Modifier.weight(1f).fillMaxHeight(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            if (index != visual) {
+                                Icon(tab.icon, null, Modifier.size(26.dp), tint = c.ink)
+                                Spacer(Modifier.height(1.dp))
+                                Text(tab.label, color = c.ink, fontSize = 10.sp, fontWeight = FontWeight.Medium)
+                            }
+                        }
+                    }
+                }
+                LiquidSelectionLens(
+                    backdrop = lensBackdrop,
+                    state = state,
+                    slotWidth = slotWidth,
+                    restTint = c.tabRestTint,
+                    liftTint = c.tabLiftTint,
+                    saturation = c.fieldSaturation,
+                    rimShine = c.fieldRimShine,
+                    refractionHeight = 4.dp,
+                    refractionAmount = 10.dp,
+                    blurRadius = 3.dp,
+                    growX = LiquidInteractionTokens.TabLensGrowXDp.dp,
+                    growY = LiquidInteractionTokens.TabLensGrowYDp.dp,
+                    shadowColor = Color.Black.copy(alpha = 0.11f),
+                )
+                Row(Modifier.fillMaxSize()) {
+                    tabs.forEachIndexed { index, tab ->
+                        Column(
+                            Modifier.weight(1f).fillMaxHeight(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            if (index == visual) {
+                                Icon(tab.icon, null, Modifier.size(26.dp), tint = c.amber)
+                                Spacer(Modifier.height(1.dp))
+                                Text(tab.label, color = c.amber, fontSize = 10.sp, fontWeight = FontWeight.Medium)
+                            }
                         }
                     }
                 }
