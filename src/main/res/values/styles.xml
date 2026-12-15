@@ -1,0 +1,7 @@
+<resources>
+    <style name="Pilot" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#F6F6F4</item>
+        <item name="android:colorAccent">#B4791F</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+</resources>

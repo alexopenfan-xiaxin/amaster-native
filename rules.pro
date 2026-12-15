@@ -1,0 +1,3 @@
+-dontwarn org.bouncycastle.**
+-dontwarn org.openjsse.**
+-keep class org.conscrypt.** { *; }
