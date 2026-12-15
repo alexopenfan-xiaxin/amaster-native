@@ -3,7 +3,6 @@ package org.dpdns.openfan.amaster.nativepilot
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -43,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.kyant.backdrop.Backdrop
 
 @Composable
 fun GlassBox(
@@ -53,13 +53,19 @@ fun GlassBox(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val c = LocalNativeColors.current
+    val backdrop = LocalLiquidGlassBackdrop.current
+    val shape = RoundedCornerShape(radius)
     Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(radius),
-        color = color,
+        modifier = modifier.liquidGlassFlat(
+            backdrop = backdrop,
+            shape = shape,
+            tint = color,
+            rimShine = c.rimShine,
+            shadow = if (c.dark) null else LiquidGlassTokens.PanelShadow,
+        ),
+        shape = shape,
+        color = Color.Transparent,
         contentColor = c.ink,
-        border = BorderStroke(0.75.dp, c.rim),
-        shadowElevation = if (c.dark) 0.dp else 7.dp,
         tonalElevation = 0.dp,
     ) {
         Box(Modifier.padding(padding), content = content)
@@ -75,13 +81,19 @@ fun GlassPanel(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val c = LocalNativeColors.current
+    val backdrop = LocalLiquidGlassBackdrop.current
+    val shape = RoundedCornerShape(radius)
     Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(radius),
-        color = color,
+        modifier = modifier.liquidGlassFlat(
+            backdrop = backdrop,
+            shape = shape,
+            tint = color,
+            rimShine = c.rimShine,
+            shadow = if (c.dark) null else LiquidGlassTokens.PanelShadow,
+        ),
+        shape = shape,
+        color = Color.Transparent,
         contentColor = c.ink,
-        border = BorderStroke(0.75.dp, c.rim),
-        shadowElevation = if (c.dark) 0.dp else 7.dp,
         tonalElevation = 0.dp,
     ) {
         Column(Modifier.padding(padding), content = content)
@@ -91,13 +103,21 @@ fun GlassPanel(
 @Composable
 fun BrandPill(modifier: Modifier = Modifier) {
     val c = LocalNativeColors.current
+    val backdrop = LocalLiquidGlassBackdrop.current
     Surface(
-        modifier = modifier.height(40.dp),
+        modifier = modifier.height(40.dp).liquidGlass(
+            backdrop = backdrop,
+            shape = CircleShape,
+            tint = c.glass,
+            rimShine = c.rimShine,
+            shadow = if (c.dark) null else LiquidGlassTokens.ControlShadow,
+            refraction = true,
+            refractionHeight = LiquidGlassTokens.BrandRefractionHeight,
+            refractionAmount = LiquidGlassTokens.BrandRefractionAmount,
+        ),
         shape = CircleShape,
-        color = c.glass,
+        color = Color.Transparent,
         contentColor = c.ink,
-        border = BorderStroke(0.75.dp, c.rim),
-        shadowElevation = if (c.dark) 0.dp else 2.dp,
     ) {
         Box(Modifier.padding(horizontal = 15.dp), contentAlignment = Alignment.Center) {
             Text("a 大师", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
@@ -154,15 +174,23 @@ fun PrimaryCta(
     loading: Boolean = false,
 ) {
     val c = LocalNativeColors.current
+    val backdrop = LocalLiquidGlassBackdrop.current
+    val fill = if (enabled) c.glow else c.well
     Surface(
         onClick = onClick,
         enabled = enabled && !loading,
-        modifier = modifier.fillMaxWidth().height(50.dp),
+        modifier = modifier.fillMaxWidth().height(50.dp).liquidGlass(
+            backdrop = backdrop,
+            shape = CircleShape,
+            tint = fill,
+            rimShine = c.fieldRimShine,
+            shadow = if (c.dark || !enabled) null else LiquidGlassTokens.ControlShadow,
+            refraction = false,
+            blurRadius = 0.dp,
+        ),
         shape = CircleShape,
-        color = if (enabled) c.glow else c.well,
+        color = Color.Transparent,
         contentColor = if (enabled) c.onGlow else c.ink3,
-        border = BorderStroke(0.75.dp, c.rim),
-        shadowElevation = if (c.dark) 0.dp else 2.dp,
     ) {
         Row(Modifier.padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
             if (loading) {
@@ -187,17 +215,29 @@ fun PillButton(
     fontSize: TextUnit = 15.sp,
 ) {
     val c = LocalNativeColors.current
-    val bg = if (primary) c.glow else c.glass
+    val backdrop = LocalLiquidGlassBackdrop.current
+    val bg = when {
+        !enabled -> c.well
+        primary -> c.glow
+        else -> c.fieldGlass
+    }
     val fg = if (!enabled) c.ink3 else if (primary) c.onGlow else c.ink
     Surface(
         onClick = onClick,
         enabled = enabled && !loading,
-        modifier = modifier.height(height),
+        modifier = modifier.height(height).liquidGlass(
+            backdrop = backdrop,
+            shape = CircleShape,
+            tint = bg,
+            rimShine = c.fieldRimShine,
+            shadow = if (c.dark) null else LiquidGlassTokens.ControlShadow,
+            refraction = !primary && enabled,
+            blurRadius = if (primary || !enabled) 0.dp else LiquidGlassTokens.Blur,
+            saturation = c.fieldSaturation,
+        ),
         shape = CircleShape,
-        color = bg,
+        color = Color.Transparent,
         contentColor = fg,
-        border = BorderStroke(0.75.dp, c.rim),
-        shadowElevation = if (c.dark || primary) 0.dp else 2.dp,
     ) {
         Row(
             Modifier.padding(horizontal = if (height < 44.dp) 13.dp else 17.dp),
@@ -242,14 +282,21 @@ fun TextBtn(
 @Composable
 fun IconCircleButton(icon: ImageVector, onClick: () -> Unit, contentDescription: String, modifier: Modifier = Modifier) {
     val c = LocalNativeColors.current
+    val backdrop = LocalLiquidGlassBackdrop.current
     Surface(
         onClick = onClick,
-        modifier = modifier.size(44.dp),
+        modifier = modifier.size(44.dp).liquidGlass(
+            backdrop = backdrop,
+            shape = CircleShape,
+            tint = c.fieldGlass,
+            rimShine = c.fieldRimShine,
+            shadow = if (c.dark) null else LiquidGlassTokens.ControlShadow,
+            refraction = true,
+            saturation = c.fieldSaturation,
+        ),
         shape = CircleShape,
-        color = c.glass,
+        color = Color.Transparent,
         contentColor = c.ink,
-        border = BorderStroke(0.75.dp, c.rim),
-        shadowElevation = if (c.dark) 0.dp else 2.dp,
     ) {
         Box(contentAlignment = Alignment.Center) {
             androidx.compose.material3.Icon(icon, contentDescription, Modifier.size(20.dp), tint = c.ink)
@@ -418,6 +465,8 @@ fun DialogCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val c = LocalNativeColors.current
+    val backdrop = LocalLiquidGlassBackdrop.current
+    val shape = RoundedCornerShape(28.dp)
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Box(
@@ -425,12 +474,16 @@ fun DialogCard(
                     .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) { onDismiss() }
             )
             Surface(
-                modifier = Modifier.padding(24.dp).widthIn(max = 340.dp).fillMaxWidth(),
-                shape = RoundedCornerShape(28.dp),
-                color = c.sheet,
+                modifier = Modifier.padding(24.dp).widthIn(max = 340.dp).fillMaxWidth().liquidGlassFlat(
+                    backdrop = backdrop,
+                    shape = shape,
+                    tint = c.glass,
+                    rimShine = c.rimShine,
+                    shadow = if (c.dark) null else LiquidGlassTokens.PanelShadow,
+                ),
+                shape = shape,
+                color = Color.Transparent,
                 contentColor = c.ink,
-                border = BorderStroke(0.75.dp, c.rim),
-                shadowElevation = if (c.dark) 0.dp else 12.dp,
             ) {
                 Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 16.dp)) {
                     Text(title, color = c.ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, lineHeight = 23.sp)
@@ -454,6 +507,8 @@ fun AppSheet(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val c = LocalNativeColors.current
+    val backdrop = LocalLiquidGlassBackdrop.current
+    val shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
             Box(
@@ -461,12 +516,16 @@ fun AppSheet(
                     .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) { onDismiss() }
             )
             Surface(
-                modifier = Modifier.fillMaxWidth().widthIn(max = 560.dp).heightIn(max = 620.dp),
-                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-                color = c.sheet,
+                modifier = Modifier.fillMaxWidth().widthIn(max = 560.dp).heightIn(max = 620.dp).liquidGlassFlat(
+                    backdrop = backdrop,
+                    shape = shape,
+                    tint = c.glass,
+                    rimShine = c.rimShine,
+                    shadow = if (c.dark) null else LiquidGlassTokens.PanelShadow,
+                ),
+                shape = shape,
+                color = Color.Transparent,
                 contentColor = c.ink,
-                border = BorderStroke(0.75.dp, c.rim),
-                shadowElevation = if (c.dark) 0.dp else 16.dp,
             ) {
                 Column(Modifier.navigationBarsPadding().padding(top = 8.dp)) {
                     Box(Modifier.fillMaxWidth().padding(bottom = 6.dp), contentAlignment = Alignment.Center) {
@@ -493,17 +552,22 @@ fun AppSheet(
 }
 
 @Composable
-fun ToastHost(toast: String?) {
+fun ToastHost(toast: String?, backdrop: Backdrop? = LocalLiquidGlassBackdrop.current) {
     val c = LocalNativeColors.current
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
         AnimatedVisibility(visible = toast != null, enter = fadeIn(), exit = fadeOut()) {
             Surface(
-                modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 96.dp),
+                modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 96.dp).liquidGlass(
+                    backdrop = backdrop,
+                    shape = CircleShape,
+                    tint = c.glass,
+                    rimShine = c.rimShine,
+                    shadow = if (c.dark) null else LiquidGlassTokens.ControlShadow,
+                    refraction = true,
+                ),
                 shape = CircleShape,
-                color = c.glass,
+                color = Color.Transparent,
                 contentColor = c.ink,
-                border = BorderStroke(0.75.dp, c.rim),
-                shadowElevation = if (c.dark) 0.dp else 4.dp,
             ) {
                 Text(toast.orEmpty(), Modifier.padding(horizontal = 18.dp, vertical = 10.dp), fontSize = 15.sp)
             }

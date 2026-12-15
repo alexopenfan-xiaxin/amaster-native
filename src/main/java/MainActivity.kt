@@ -7,7 +7,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -29,6 +28,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
+import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
 
 class MainActivity : androidx.activity.ComponentActivity() {
     private val model by viewModels<PilotModel>()
@@ -59,9 +60,12 @@ class MainActivity : androidx.activity.ComponentActivity() {
 @Composable
 private fun AppRoot(model: PilotModel) {
     val c = LocalNativeColors.current
-    Box(Modifier.fillMaxSize().background(c.canvas)) {
-        val user = model.user
-        when {
+    val glassBackdrop = rememberLiquidGlassBackdrop()
+    val contentBackdrop = rememberLiquidGlassBackdrop()
+    CompositionLocalProvider(LocalLiquidGlassBackdrop provides glassBackdrop) {
+        Box(Modifier.fillMaxSize().background(c.canvas)) {
+            val user = model.user
+            when {
             !model.booted -> {
                 Atmosphere(AtmosphereKind.QUIET)
                 LoadingBox()
@@ -77,47 +81,64 @@ private fun AppRoot(model: PilotModel) {
                 Atmosphere(AtmosphereKind.QUIET)
                 LoadingBox()
             }
-            else -> {
-                val admin = model.adminPage
-                if (admin != null) {
-                    BackHandler {
-                        when (admin) {
-                            AdminPage.Login, AdminPage.Users -> model.closeAdmin()
-                            else -> model.adminNavigate(AdminPage.Users)
-                        }
-                    }
-                    NativeTheme(false) { AdminRoot(model) }
-                    ToastHost(model.toast)
-                } else {
-                    BackHandler(enabled = model.canGoBack) { model.back() }
-                    when (val route = model.route) {
-                        Route.Dashboard, Route.Projects, Route.Mine, Route.Me -> {
-                            when (route) {
-                                Route.Dashboard -> DashboardScreen(model)
-                                Route.Projects -> ProjectsScreen(model)
-                                Route.Mine -> MineScreen(model)
-                                Route.Me -> MeScreen(model)
-                                else -> {}
+                else -> {
+                    val admin = model.adminPage
+                    if (admin != null) {
+                        BackHandler {
+                            when (admin) {
+                                AdminPage.Login, AdminPage.Users -> model.closeAdmin()
+                                else -> model.adminNavigate(AdminPage.Users)
                             }
-                            NativeTabBar(model.route, { model.switchTab(it) })
                         }
-                        Route.Ledger -> LedgerScreen(model)
-                        is Route.Enroll -> EnrollScreen(model, route.slug)
-                        Route.Login, Route.Register -> LoginScreen(model)
-                    }
-                    ToastHost(model.toast)
-                    if (model.loadError.isNotBlank()) {
-                        Box(Modifier.fillMaxSize().statusBarsPadding(), contentAlignment = Alignment.TopCenter) {
-                            Surface(
-                                onClick = { model.refreshAll(true) },
-                                modifier = Modifier.padding(top = 56.dp),
-                                shape = CircleShape,
-                                color = c.glass,
-                                contentColor = c.danger,
-                                border = BorderStroke(0.75.dp, c.rim),
-                                shadowElevation = if (c.dark) 0.dp else 4.dp,
-                            ) {
-                                Text("刷新失败，点击重试", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), fontSize = 13.sp)
+                        Box(Modifier.fillMaxSize().layerBackdrop(contentBackdrop)) {
+                            NativeTheme(false) { AdminRoot(model) }
+                        }
+                        ToastHost(model.toast, contentBackdrop)
+                    } else {
+                        BackHandler(enabled = model.canGoBack) { model.back() }
+                        when (val route = model.route) {
+                            Route.Dashboard, Route.Projects, Route.Mine, Route.Me -> {
+                                Box(Modifier.fillMaxSize().layerBackdrop(contentBackdrop)) {
+                                    when (route) {
+                                        Route.Dashboard -> DashboardScreen(model)
+                                        Route.Projects -> ProjectsScreen(model)
+                                        Route.Mine -> MineScreen(model)
+                                        Route.Me -> MeScreen(model)
+                                        else -> {}
+                                    }
+                                }
+                                NativeTabBar(model.route, { model.switchTab(it) }, contentBackdrop)
+                            }
+                            Route.Ledger -> Box(Modifier.fillMaxSize().layerBackdrop(contentBackdrop)) {
+                                LedgerScreen(model)
+                            }
+                            is Route.Enroll -> Box(Modifier.fillMaxSize().layerBackdrop(contentBackdrop)) {
+                                EnrollScreen(model, route.slug)
+                            }
+                            Route.Login, Route.Register -> Box(Modifier.fillMaxSize().layerBackdrop(contentBackdrop)) {
+                                LoginScreen(model)
+                            }
+                        }
+                        ToastHost(model.toast, contentBackdrop)
+                        if (model.loadError.isNotBlank()) {
+                            Box(Modifier.fillMaxSize().statusBarsPadding(), contentAlignment = Alignment.TopCenter) {
+                                Surface(
+                                    onClick = { model.refreshAll(true) },
+                                    modifier = Modifier.padding(top = 56.dp).liquidGlass(
+                                        backdrop = contentBackdrop,
+                                        shape = CircleShape,
+                                        tint = c.fieldGlass,
+                                        rimShine = c.fieldRimShine,
+                                        shadow = if (c.dark) null else LiquidGlassTokens.ControlShadow,
+                                        refraction = true,
+                                        saturation = c.fieldSaturation,
+                                    ),
+                                    shape = CircleShape,
+                                    color = Color.Transparent,
+                                    contentColor = c.danger,
+                                ) {
+                                    Text("刷新失败，点击重试", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), fontSize = 13.sp)
+                                }
                             }
                         }
                     }
@@ -151,7 +172,7 @@ private fun BootError(message: String, onRetry: () -> Unit) {
 private data class TabSpec(val route: Route, val label: String, val icon: ImageVector)
 
 @Composable
-private fun NativeTabBar(current: Route, onSelect: (Route) -> Unit) {
+private fun NativeTabBar(current: Route, onSelect: (Route) -> Unit, backdrop: Backdrop?) {
     val c = LocalNativeColors.current
     val tabs = remember {
         listOf(
@@ -162,15 +183,21 @@ private fun NativeTabBar(current: Route, onSelect: (Route) -> Unit) {
         )
     }
     val active = indexOfRoute(current)
+    val shape = CircleShape
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
         Surface(
             modifier = Modifier.navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 20.dp)
-                .fillMaxWidth().widthIn(max = 520.dp).height(62.dp),
-            shape = CircleShape,
-            color = c.glass,
+                .fillMaxWidth().widthIn(max = 520.dp).height(60.dp).liquidGlassFlat(
+                    backdrop = backdrop,
+                    shape = shape,
+                    tint = c.fieldGlass,
+                    rimShine = c.fieldRimShine,
+                    shadow = if (c.dark) null else LiquidGlassTokens.ControlShadow,
+                    saturation = c.fieldSaturation,
+                ),
+            shape = shape,
+            color = Color.Transparent,
             contentColor = c.ink,
-            border = BorderStroke(0.75.dp, c.rim),
-            shadowElevation = if (c.dark) 0.dp else 8.dp,
         ) {
             Row(Modifier.fillMaxSize().padding(4.dp)) {
                 tabs.forEachIndexed { index, tab ->
@@ -183,9 +210,9 @@ private fun NativeTabBar(current: Route, onSelect: (Route) -> Unit) {
                         contentColor = if (on) c.amber else c.ink,
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                            Icon(tab.icon, null, Modifier.size(24.dp), tint = if (on) c.amber else c.ink)
-                            Spacer(Modifier.height(2.dp))
-                            Text(tab.label, color = if (on) c.amber else c.ink, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                            Icon(tab.icon, null, Modifier.size(26.dp), tint = if (on) c.amber else c.ink)
+                            Spacer(Modifier.height(1.dp))
+                            Text(tab.label, color = if (on) c.amber else c.ink, fontSize = 10.sp, fontWeight = FontWeight.Medium)
                         }
                     }
                 }

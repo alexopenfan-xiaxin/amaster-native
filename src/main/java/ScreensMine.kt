@@ -1,7 +1,6 @@
 package org.dpdns.openfan.amaster.nativepilot
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -49,6 +48,7 @@ fun MineScreen(model: PilotModel) {
         }
     }
     val openGroups = remember { mutableStateMapOf<String, Boolean>() }
+    val backdrop = LocalLiquidGlassBackdrop.current
 
     Box(Modifier.fillMaxSize()) {
         Atmosphere(AtmosphereKind.QUIET)
@@ -63,11 +63,18 @@ fun MineScreen(model: PilotModel) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Surface(
-                    modifier = Modifier.weight(1f).height(44.dp),
+                    modifier = Modifier.weight(1f).height(44.dp).liquidGlass(
+                        backdrop = backdrop,
+                        shape = CircleShape,
+                        tint = c.fieldGlass,
+                        rimShine = c.fieldRimShine,
+                        shadow = if (c.dark) null else LiquidGlassTokens.ControlShadow,
+                        refraction = true,
+                        saturation = c.fieldSaturation,
+                    ),
                     shape = CircleShape,
-                    color = c.glass,
+                    color = Color.Transparent,
                     contentColor = c.ink,
-                    border = BorderStroke(0.75.dp, c.rim),
                 ) {
                     Row(Modifier.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Outlined.Search, null, Modifier.size(18.dp), tint = c.ink2)
@@ -91,11 +98,19 @@ fun MineScreen(model: PilotModel) {
                 Spacer(Modifier.width(10.dp))
                 Surface(
                     onClick = { model.setExpiringFilter(!expiringOnly) },
-                    modifier = Modifier.height(40.dp),
+                    modifier = Modifier.height(40.dp).liquidGlass(
+                        backdrop = backdrop,
+                        shape = CircleShape,
+                        tint = if (expiringOnly) c.glow else c.fieldGlass,
+                        rimShine = c.fieldRimShine,
+                        shadow = if (c.dark) null else LiquidGlassTokens.ControlShadow,
+                        refraction = !expiringOnly,
+                        blurRadius = if (expiringOnly) 0.dp else LiquidGlassTokens.Blur,
+                        saturation = c.fieldSaturation,
+                    ),
                     shape = CircleShape,
-                    color = if (expiringOnly) c.glow else c.glass,
+                    color = Color.Transparent,
                     contentColor = c.ink,
-                    border = BorderStroke(0.75.dp, c.rim),
                 ) {
                     Box(Modifier.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
                         Text("7 天内到期", color = c.ink, fontSize = 13.sp, fontWeight = FontWeight.Medium)

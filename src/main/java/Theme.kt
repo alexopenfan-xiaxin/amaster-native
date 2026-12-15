@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.kyant.backdrop.backdrops.layerBackdrop
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
@@ -39,6 +40,10 @@ data class NativeColors(
     val mist: Color,
     val sheet: Color,
     val selected: Color,
+    val rimShine: Float,
+    val fieldGlass: Color,
+    val fieldRimShine: Float,
+    val fieldSaturation: Float,
 )
 
 val LightColors = NativeColors(
@@ -60,6 +65,10 @@ val LightColors = NativeColors(
     mist = Color(0xFFDCE5EB),
     sheet = Color(0xFFFAFAF8),
     selected = Color(0xFFFFFFFF),
+    rimShine = 0.5f,
+    fieldGlass = LiquidGlassTokens.FieldGlassLight,
+    fieldRimShine = LiquidGlassTokens.FieldRimShineLight,
+    fieldSaturation = LiquidGlassTokens.FieldSaturationLight,
 )
 
 val DarkColors = NativeColors(
@@ -81,6 +90,10 @@ val DarkColors = NativeColors(
     mist = Color(0xFF141A20),
     sheet = Color(0xFF1C1C1F),
     selected = Color(0xFF2A2A2E),
+    rimShine = 0.14f,
+    fieldGlass = LiquidGlassTokens.FieldGlassDark,
+    fieldRimShine = LiquidGlassTokens.FieldRimShineDark,
+    fieldSaturation = LiquidGlassTokens.FieldSaturationDark,
 )
 
 val LocalNativeColors = staticCompositionLocalOf { LightColors }
@@ -94,7 +107,13 @@ fun resolveDark(mode: ThemeMode, systemDark: Boolean = isSystemInDarkTheme()): B
 
 @Composable
 fun Atmosphere(kind: AtmosphereKind, modifier: Modifier = Modifier, colors: NativeColors = LocalNativeColors.current) {
-    Canvas(modifier.fillMaxSize()) {
+    val backdrop = LocalLiquidGlassBackdrop.current
+    val canvasModifier = if (backdrop != null) {
+        modifier.fillMaxSize().layerBackdrop(backdrop)
+    } else {
+        modifier.fillMaxSize()
+    }
+    Canvas(canvasModifier) {
         drawRect(colors.canvas)
         val w = size.width
         val h = size.height
